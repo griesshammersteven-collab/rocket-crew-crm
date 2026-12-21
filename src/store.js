@@ -156,8 +156,10 @@ export function save() {
 
 let lastErr = null;
 export const lastError = () => lastErr;
-// Netzwerkfehler (geworfen, oder supabase-js liefert status 0 / fetch-Fehler) = offline; alles andere ist eine dauerhafte Ablehnung
-const isNet = (e) => e instanceof TypeError || e?.status === 0 || /fetch|network/i.test(e?.message || '');
+// Wiederholbar (Queue bleibt, 'offline'): geworfene Fehler, Status 0 (Safari: "Load failed"), 401 (JWT abgelaufen), 408, 429, 5xx.
+// Dauerhaft (parken, 'error'): übrige 4xx wie 403/RLS oder 409/Constraint. Der Status steht auf der Antwort, nicht am Fehler.
+const retryable = (e, status) => status === 0 || status === 401 || status === 408 || status === 429 || status >= 500
+  || /load failed|failed to fetch|network|timeout/i.test(e?.message || '');
 
 export function flush() {
   return (running = running.then(async () => {
@@ -172,13 +174,17 @@ export function flush() {
     const run = async (items, fn) => { // true = weiter, false = offline
       try {
         const res = await fn(items);
-        if (res?.error) throw res.error;
+        if (res?.error) return fail(res.error, res.status, items, fn);
         items.forEach(([k, o]) => done(o, k));
       } catch (e) {
-        if (isNet(e)) return false;
-        if (items.length > 1) { for (const it of items) if (!(await run([it], fn))) return false; }
-        else bad(e, items);
+        return fail(e, 0, items, fn); // geworfen = Netzwerk
       }
+      return true;
+    };
+    const fail = async (e, status, items, fn) => {
+      if (retryable(e, status)) return false;
+      if (items.length > 1) { for (const it of items) if (!(await run([it], fn))) return false; }
+      else bad(e, items);
       return true;
     };
     lastErr = null;

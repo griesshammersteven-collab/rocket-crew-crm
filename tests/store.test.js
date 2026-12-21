@@ -32,7 +32,7 @@ function mockClient(S0) {
   c.from = (t) => {
     tables[t] ||= [];
     const guard = () => { if (c.fail) throw new TypeError('Failed to fetch'); };
-    const denied = () => (c.reject === t ? { error: { code: '42501', message: 'RLS' } } : null);
+    const denied = () => (c.reject === t ? { data: null, error: { message: 'RLS', code: '42501', details: '', hint: '' }, status: c.status ?? 403, statusText: 'Forbidden' } : null);
     const pkOf = (r, cols) => cols.map((k) => r[k]).join('|');
     return {
       select: () => {
@@ -164,11 +164,24 @@ describe('save', () => {
     expect(client.tables.members.find((r) => r.id === 'L').prefs.hz.nz).toBe('z');
   });
 
-  it('Netzwerkfehler als {error} mit status 0 ist offline', async () => {
-    client.from = () => ({ upsert: async () => ({ error: { status: 0, message: 'TypeError: Failed to fetch' } }) });
+  it('Safari "Load failed" mit status 0 an der Antwort ist offline, Queue bleibt', async () => {
+    client.from = () => ({ upsert: async () => ({ data: null, error: { message: 'TypeError: Load failed', details: '', hint: '', code: '' }, status: 0, statusText: '' }) });
     S.e.L[50].ei = 1; save();
     await vi.advanceTimersByTimeAsync(400);
     expect(status.at(-1)).toBe('offline');
+    expect(lastError()).toBeNull();
+  });
+
+  it.each([[503], [401], [429], [408]])('Status %i behält die Warteschlange (offline), danach wird geschrieben', async (st) => {
+    client.reject = 'entries'; client.status = st;
+    S.e.L[50].ei = 21; save();
+    await vi.advanceTimersByTimeAsync(400);
+    expect(status.at(-1)).toBe('offline');
+    client.reject = null;
+    S.refl.L[50] = 'x'; save();
+    await vi.advanceTimersByTimeAsync(400);
+    expect(client.tables.entries.find((r) => r.member === 'L').data.ei).toBe(21);
+    expect(status.at(-1)).toBe('saved');
   });
 
   it('dauerhafte Ablehnung: Status error, lastError gesetzt, Rest wird geschrieben', async () => {
