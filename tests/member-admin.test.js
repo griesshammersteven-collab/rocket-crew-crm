@@ -1,8 +1,8 @@
 // Läuft gegen die deployte Function. Setup/Teardown: supabase/tests/member-admin.{setup,teardown}.sql
-// Start: SUPABASE_ANON=<anon key> npx vitest run tests/member-admin.test.js
+// Start: SUPABASE_URL=<url> SUPABASE_ANON=<anon key> npx vitest run tests/member-admin.test.js
 import { describe, it, expect } from 'vitest';
 
-const URL_ = 'https://ukqpckyyreyjgvihikzr.supabase.co';
+const URL_ = process.env.SUPABASE_URL;
 const ANON = process.env.SUPABASE_ANON;
 const PW = 'Testpass-123';
 const H = (tok) => ({ apikey: ANON, Authorization: `Bearer ${tok || ANON}`, 'Content-Type': 'application/json' });
@@ -15,7 +15,7 @@ const admin = (tok, body) =>
     .then(async (r) => ({ status: r.status, body: await r.json() }));
 const rest = (tok, path, init = {}) => fetch(`${URL_}/rest/v1/${path}`, { ...init, headers: { ...H(tok), ...init.headers } });
 
-describe.skipIf(!ANON)('member-admin', () => {
+describe.skipIf(!ANON || !URL_)('member-admin', () => {
   const P4 = '__test_p4@example.com';
   let L, member, pw;
 

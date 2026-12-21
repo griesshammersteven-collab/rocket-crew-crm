@@ -12,7 +12,7 @@
 4. **Weisungen:** Verarbeitung nur auf dokumentierte Weisung des Verantwortlichen.
 5. **Vertraulichkeit:** Alle Zugriffsberechtigten sind zur Verschwiegenheit verpflichtet.
 6. **Technische und organisatorische Maßnahmen (Art. 32):** Anmeldung mit eigenem Passwort, Zugriff nur auf eigene Daten und die der eigenen Struktur (Row Level Security), Verschlüsselung bei der Übertragung, nächtliche Anonymisierung abgelaufener Leads, Datensicherung durch die Nutzer. [Ergänzen]
-7. **Unterauftragsverarbeiter:** Supabase (Datenbank und Anmeldung, EU Region Frankfurt), GitHub (Auslieferung der Seite über GitHub Pages). Änderungen werden vorab mitgeteilt, Frist: [Frist].
+7. **Unterauftragsverarbeiter:** Supabase (Datenbank und Anmeldung, EU Region Frankfurt), GitHub (Auslieferung der Seite über GitHub Pages). Änderungen werden vorab mitgeteilt, Frist: [Frist]. Beide gehören zu US-Unternehmen: mögliche Drittlandübermittlung, Grundlage [EU-US Data Privacy Framework / Standardvertragsklauseln, rechtlich bestätigen]. GitHub Pages protokolliert IP-Adressen der Besucher in Server-Logs.
 8. **Unterstützung bei Betroffenenrechten:** Auskunft, Berichtigung, Löschung innerhalb von [Frist].
 9. **Meldung von Datenpannen:** unverzüglich, spätestens [Frist], an [Kontakt].
 10. **Rückgabe und Löschung bei Vertragsende:** Export der Daten, danach Löschung bis [Frist].

@@ -18,7 +18,7 @@ Betrieben und technisch betreut wird die App von [Betreiber]. Er verarbeitet die
 
 ## Wo liegen die Daten?
 
-Die Datenbank läuft bei Supabase in der EU, Region Frankfurt. Die Seite selbst wird über GitHub Pages ausgeliefert. Beide sind Unterauftragsverarbeiter.
+Die Datenbank läuft bei Supabase in der EU, Region Frankfurt. Die Seite selbst wird über GitHub Pages ausgeliefert. Beide sind Unterauftragsverarbeiter. Der Webserver (GitHub Pages) protokolliert beim Aufruf der Seite technisch bedingt IP-Adressen der Besucher in seinen Server-Logs; darauf haben wir keinen Einfluss. Supabase und GitHub gehören zu US-Unternehmen, deshalb ist eine Übermittlung in ein Drittland möglich. Grundlage: [EU-US Data Privacy Framework / Standardvertragsklauseln, im Rahmen der rechtlichen Prüfung bestätigen].
 
 ## Wie lange?
 
@@ -30,4 +30,4 @@ Du kannst Auskunft über deine Daten verlangen, sie berichtigen und löschen las
 
 ## Kein Tracking, keine Cookies
 
-Es gibt keine Analyse, keine Werbung und keine Cookies. Im Browser liegt nur deine Anmelde-Sitzung im lokalen Speicher (localStorage). Mit „Abmelden“ im Tools-Menü ist sie weg.
+Es gibt keine Analyse, keine Werbung und keine Cookies. Im Browser liegen im lokalen Speicher (localStorage) deine Anmelde-Sitzung sowie Design-Einstellungen und Sicherungs-Erinnerungen (keine personenbezogenen Daten). Mit „Abmelden“ im Tools-Menü ist sie weg.
