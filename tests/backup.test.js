@@ -40,7 +40,7 @@ const HINT = 'Montag ist Sicherungstag. Lade dir einmal deine Daten herunter.';
 const MO = '2027-01-04', DI = '2027-01-05'; // Montag, Dienstag
 
 beforeEach(() => {
-  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
   localStorage.clear();
   globalThis.ResizeObserver = class { observe() {} disconnect() {} };
   globalThis.matchMedia = () => ({ matches: true, addEventListener() {} });
@@ -65,6 +65,8 @@ describe('Daten sichern', () => {
     expect(btn.textContent).toContain('Daten sichern');
     btn.click();
     expect(clicks).toEqual([{ href: 'blob:x1', download: 'rocket-crew-sicherung-2027-01-05.json' }]);
+    expect(URL.revokeObjectURL).not.toHaveBeenCalled(); // erst nach dem Download freigeben
+    vi.advanceTimersByTime(1000);
     expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:x1');
     const txt = await blobs[0].text();
     const j = JSON.parse(txt);
@@ -73,7 +75,8 @@ describe('Daten sichern', () => {
     expect(j.daten.st[0].name).toBe('VM03');
     expect(j).toMatchObject({ erstellt: '2027-01-05', mitglied: 'p1' });
     expect(txt).not.toMatch(/token|password|passwort|session|jwt|anon/i);
-    expect(localStorage.getItem('rc-crm-backup')).toBe('2027-01-05');
+    expect(localStorage.getItem('rc-crm-backup:p1')).toBe('2027-01-05');
+    expect(localStorage.getItem('rc-crm-backup')).toBeNull();
     expect($('#toast').textContent).toContain('rocket-crew-sicherung-2027-01-05.json');
   });
 });
@@ -85,10 +88,11 @@ describe('Montags-Erinnerung', () => {
     $('.bak [data-act="backup"]').click();
     expect(clicks[0].download).toBe('rocket-crew-sicherung-2027-01-04.json');
     expect($('.bak')).toBeNull();
+    expect(document.activeElement).toBe($('#app h1'));
   });
 
   it('erscheint am Montag, wenn die letzte Sicherung älter als 6 Tage ist', async () => {
-    localStorage.setItem('rc-crm-backup', '2026-12-28');
+    localStorage.setItem('rc-crm-backup:u1', '2026-12-28');
     await boot(MO);
     expect($('.bak')).not.toBeNull();
   });
@@ -99,15 +103,24 @@ describe('Montags-Erinnerung', () => {
   });
 
   it('erscheint nicht nach einer Sicherung in dieser Woche', async () => {
-    localStorage.setItem('rc-crm-backup', '2026-12-29');
+    localStorage.setItem('rc-crm-backup:u1', '2026-12-29');
     await boot(MO);
     expect($('.bak')).toBeNull();
+  });
+
+  it('Sicherung eines anderen Nutzers im selben Browser zählt nicht', async () => {
+    localStorage.setItem('rc-crm-backup:p1', '2027-01-04');
+    localStorage.setItem('rc-crm-backup-aus:p1', '2027-01-04');
+    await boot(MO, 'u1');
+    expect($('.bak')).not.toBeNull();
   });
 
   it('Ausblenden gilt für den Tag', async () => {
     let app = await boot(MO);
     $('.bak [data-act="bakhide"]').click();
     expect($('.bak')).toBeNull();
+    expect(document.activeElement).toBe($('#app h1'));
+    expect(localStorage.getItem('rc-crm-backup-aus:u1')).toBe('2027-01-04');
     app.go('woche'); app.go('cockpit');
     expect($('.bak')).toBeNull();
     added.splice(0).forEach(([tgt, t, f, o]) => tgt.removeEventListener(t, f, o));

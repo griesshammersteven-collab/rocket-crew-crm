@@ -66,5 +66,5 @@ export function downloadIcs(list, filename = 'termine.ics') {
   document.body.appendChild(a);
   a.click();
   a.remove();
-  URL.revokeObjectURL(url);
+  setTimeout(() => URL.revokeObjectURL(url), 1000); // sofortiges Freigeben bricht den Download in manchen Browsern ab
 }

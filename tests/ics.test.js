@@ -1,5 +1,6 @@
-import { describe, it, expect } from 'vitest';
-import { toIcs, toIcsAll } from '../src/ics.js';
+// @vitest-environment jsdom
+import { describe, it, expect, vi } from 'vitest';
+import { toIcs, toIcsAll, downloadIcs } from '../src/ics.js';
 
 const base = { id: 't1', von: 'Steven', an: ['Anna'], art: 'Beratung', titel: 'Gespräch, Angebot', d: '2026-12-14', s: 960, min: 90, ort: 'Büro', notiz: 'geheim' };
 
@@ -46,5 +47,20 @@ describe('ics', () => {
     expect(out.match(/BEGIN:VCALENDAR/g)).toHaveLength(1);
     expect(out).toContain('UID:t2@rocket-crew');
     expect(out).toContain('DTSTART;TZID=Europe/Berlin:20261215T090000');
+  });
+});
+
+describe('downloadIcs', () => {
+  it('gibt die Object-URL erst nach dem Download frei', () => {
+    vi.useFakeTimers();
+    URL.createObjectURL = vi.fn(() => 'blob:ics');
+    URL.revokeObjectURL = vi.fn();
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    downloadIcs([base], 'termin.ics');
+    expect(click).toHaveBeenCalledTimes(1);
+    expect(URL.revokeObjectURL).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1000);
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:ics');
+    click.mockRestore(); vi.useRealTimers();
   });
 });
