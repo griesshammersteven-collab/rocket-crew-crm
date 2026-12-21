@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Rocket Crew CRM</title>
+<meta name="theme-color" content="#0d0c0b">
+<link rel="icon" href="/src/assets/logo-160.png">
+<link rel="stylesheet" href="/src/styles.css">
+</head>
+<body>
+<a class="skip" href="#app">Zum Inhalt springen</a>
+<div class="bg"></div>
+<div class="app">
+<nav id="nav" aria-label="Bereiche">
+  <a class="nbrand brand" href="#cockpit"><img src="/src/assets/logo-160.png" alt="" width="40" height="40"><span><b>Rocket Crew</b><small>Partner-CRM</small></span></a>
+  <a href="#cockpit"><svg viewBox="0 0 24 24" class="ic" aria-hidden="true"><path d="M4 19h16M7 16v-5M12 16V6M17 16v-8"/></svg>Cockpit</a>
+  <a href="#woche"><svg viewBox="0 0 24 24" class="ic" aria-hidden="true"><path d="M4 6h16v14H4zM4 10h16M8 3v5M16 3v5M9 15l2 2 4-4"/></svg>Wochenplan</a>
+  <a href="#umsatz"><svg viewBox="0 0 24 24" class="ic" aria-hidden="true"><path d="M3 17l6-6 4 4 8-8M15 7h6v6"/></svg>Umsatz</a>
+  <a href="#struktur"><svg viewBox="0 0 24 24" class="ic" aria-hidden="true"><path d="M12 3v5M12 8h-6v4M12 8h6v4M4 12h4v4H4zM16 12h4v4h-4zM10 3h4v5h-4z"/></svg>Crew</a>
+  <a href="#tools" class="navm" data-act="menu" aria-haspopup="dialog" aria-controls="menu"><svg viewBox="0 0 24 24" class="ic" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>Tools</a>
+  <div class="side">Pilot</div>
+</nav>
+<div class="col">
+<header class="top">
+  <a class="brand" href="#cockpit"><img src="/src/assets/logo-160.png" alt="Rocket Crew Logo" width="40" height="40"><span><b>Rocket Crew</b><small>Partner-CRM</small></span></a>
+  <div class="tools">
+    <span id="sst" class="sst" role="status" aria-live="polite"></span>
+    <button type="button" class="ib" data-act="design" aria-label="Design wählen"><svg viewBox="0 0 24 24" class="ic" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18c1.2 0 2-.8 2-1.8 0-1.4-1.2-1.6-1.2-2.8 0-1 .8-1.4 1.8-1.4H17a4 4 0 0 0 4-4c0-4.4-4-8-9-8zM7.5 11.5h.01M10 7.5h.01M15 7.5h.01"/></svg></button>
+  </div>
+</header>
+<main id="app" class="band"></main>
+<footer class="band"><p>Rocket Crew CRM, Pilot. Deine Daten liegen auf Servern in Frankfurt.</p></footer>
+</div>
+</div>
+<datalist id="rcsp"><option value="Kfz"><option value="Hausrat"><option value="Privathaftpflicht"><option value="Wohngebäude"><option value="Rechtsschutz"><option value="Unfall"><option value="Berufsunfähigkeit"><option value="Risikoleben"><option value="Krankenzusatz"><option value="Pflegezusatz"><option value="BKV"><option value="Tierhalterhaftpflicht"></datalist>
+<div id="menu" hidden><div class="mbox" role="dialog" aria-modal="true" aria-labelledby="menu-h"><div class="mhd"><h2 id="menu-h">Tools</h2><button type="button" class="ib" data-act="menu-close" aria-label="Menü schließen"><svg viewBox="0 0 24 24" class="ic" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+<p class="mcat">Kunden</p><a href="#leads" class="mi"><svg viewBox="0 0 24 24" class="ic" aria-hidden="true"><path d="M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21c0-4 3-6 7-6s7 2 7 6M19 8v6M16 11h6"/></svg><span><b>Leads und Pipeline</b><small>Vom ersten Kontakt bis zum Abschluss</small></span></a><a href="#mindmap" class="mi"><svg viewBox="0 0 24 24" class="ic" aria-hidden="true"><path d="M12 12m-3 0a3 3 0 1 0 6 0 3 3 0 1 0-6 0M12 9V4M15 12h5M12 15v5M9 12H4"/></svg><span><b>Namensliste</b><small>Mindmap mit Kontakten zum Anrufen</small></span></a><a href="#termine" class="mi"><svg viewBox="0 0 24 24" class="ic" aria-hidden="true"><path d="M12 7v5l3 2M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z"/></svg><span><b>Termine</b><small>Kalender und Terminanfragen</small></span></a><a href="#anfragen" class="mi" data-pilot-off><svg viewBox="0 0 24 24" class="ic" aria-hidden="true"><path d="M4 4h16v12H8l-4 4z"/></svg><span><b>Anfragesystem</b><small>Zielgruppen, Texte, Vorqualifizierung</small></span></a>
+<p class="mcat" data-pilot-off>Auswerten</p><a href="#report" class="mi" data-pilot-off><svg viewBox="0 0 24 24" class="ic" aria-hidden="true"><path d="M4 20h16M7 16v-4M12 16V8M17 16v-7"/></svg><span><b>Report</b><small>Quellen, Kosten pro Kunde, Freitags-Report</small></span></a><a href="#kampagnen" class="mi" data-pilot-off><svg viewBox="0 0 24 24" class="ic" aria-hidden="true"><path d="M3 11l15-6v14L3 13zM7 12v6"/></svg><span><b>Kampagnen</b><small>Mail-Aktionen mit Vorlagen</small></span></a>
+<p class="mcat">Beraten</p><a href="#rechner" class="mi"><svg viewBox="0 0 24 24" class="ic" aria-hidden="true"><path d="M6 3h12v18H6zM9 7h6M9 11h.01M12 11h.01M15 11h.01M9 14h.01M12 14h.01M15 14v4M9 17h.01M12 17h.01"/></svg><span><b>Vergleichsrechner</b><small>Vorher und nachher mit Kundenblatt</small></span></a><a href="#coach" class="mi" data-pilot-off><svg viewBox="0 0 24 24" class="ic" aria-hidden="true"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z"/></svg><span><b>Call the Client</b><small>Telefon-Training mit KI</small></span></a><a href="#stufen" class="mi"><svg viewBox="0 0 24 24" class="ic" aria-hidden="true"><path d="M4 20h4v-6H4zM10 20h4V9h-4zM16 20h4V4h-4z"/></svg><span><b>Stufen und Provisionen</b><small>Karrierestufen und Ziele</small></span></a>
+<p class="mcat">Einstellungen</p><a href="#" data-act="design" class="mi"><svg viewBox="0 0 24 24" class="ic" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18c1.2 0 2-.8 2-1.8 0-1.4-1.2-1.6-1.2-2.8 0-1 .8-1.4 1.8-1.4H17a4 4 0 0 0 4-4c0-4.4-4-8-9-8z"/></svg><span><b>Design wählen</b><small>Stil und Farbe</small></span></a>
+</div></div>
+<div id="dsg" hidden role="dialog" aria-modal="true" aria-labelledby="dsg-h"><div class="box"><h2 id="dsg-h">Design wählen</h2><p class="mut" style="margin:0 0 8px;font-size:13px">Stil</p><div class="dgrid sty" id="sty-g"></div><p class="mut" style="margin:0 0 8px;font-size:13px">Farbe</p><div class="dgrid" id="dsg-g"></div><div style="display:flex;justify-content:flex-end"><button type="button" class="btn pri" data-act="dsg-close">Fertig</button></div></div></div>
+<div id="toast" role="status" aria-live="polite"></div>
+
+<!-- Agentur-Stil nach dem Haupt-CSS, damit er gewinnt; app.js schaltet ihn per disabled ab -->
+<style id="agstyle">
+:root{--line:rgba(244,236,214,.085);--glass:rgba(244,239,226,.045);--glow2:rgba(122,79,18,.22)}
+:root.light{--line:rgba(40,30,10,.1)}
+body::after{content:"";position:fixed;inset:0;z-index:35;pointer-events:none;opacity:.06;mix-blend-mode:overlay;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")}
+.panel,.kpi{background:var(--card);backdrop-filter:none;-webkit-backdrop-filter:none;box-shadow:inset 0 1px 0 rgba(255,255,255,.035),0 30px 60px -44px var(--shadow);border-radius:22px}
+.kpi{border-radius:18px}
+h1{font-size:clamp(30px,4.6vw,50px);font-weight:700;letter-spacing:-.035em;line-height:1.02}
+h2{font-weight:700;letter-spacing:-.015em}
+.sub{max-width:44em;line-height:1.5}
+.kpi span{text-wrap:balance}
+.kpi b{font-weight:700;letter-spacing:-.03em}
+.pos{color:var(--ok)}
+.btn{border-radius:999px;transition:transform .16s var(--ease-out),background .2s,border-color .2s,filter .2s}
+.btn:active,.chip:active,.ib:active{transform:scale(.97)}
+.chip{transition:background .2s,color .2s,transform .16s var(--ease-out)}
+.chip.on{background:var(--ink);color:var(--bg);border-color:transparent}
+.inbox{transition:border-color .2s,background .2s}.inbox:hover{background:color-mix(in srgb,var(--acc) 17%,transparent)}
+@media(min-width:900px){
+ nav{background:color-mix(in srgb,var(--bg) 92%,#000)}
+ nav a{font-weight:500;color:var(--mut);transition:background .2s,color .2s}
+ nav a:hover{color:var(--ink);background:var(--glass)}
+ nav a.on{background:color-mix(in srgb,var(--ink) 7%,transparent);color:var(--ink);position:relative}
+ nav a.on::before{content:"";position:absolute;left:-2px;top:50%;width:3px;height:18px;margin-top:-9px;border-radius:2px;background:var(--acc)}
+ nav a.on .ic{color:var(--acc)}}
+
+</style>
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>
