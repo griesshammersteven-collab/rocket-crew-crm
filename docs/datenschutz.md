@@ -5,9 +5,9 @@
 
 ## Wer ist verantwortlich?
 
-Verantwortlich für die Daten in diesem CRM ist [Name des Gruppenleiters], [Anschrift]. Kontakt für Datenschutzfragen: [Kontakt].
+Verantwortlich für die Daten in diesem CRM ist Dieter Pfleghardt, Achtelstr. 8, 91245 Simmelsdorf. Kontakt für Datenschutzfragen: Dieter.Pfleghardt@dvag.de.
 
-Betrieben und technisch betreut wird die App von [Betreiber]. Er verarbeitet die Daten nur nach Weisung (Auftragsverarbeitung).
+Betrieben und technisch betreut wird die App von Steven Grießhammer, Stockheim 2, 95473 Creußen. Er verarbeitet die Daten nur nach Weisung (Auftragsverarbeitung).
 
 ## Was wird gespeichert?
 
@@ -29,7 +29,7 @@ Ein nächtlicher Job anonymisiert abgelaufene Leads. Deaktivierte Konten kommen 
 
 ## Deine Rechte
 
-Du kannst Auskunft über deine Daten verlangen, sie berichtigen und löschen lassen. Schreib dafür an [Kontakt]. Du kannst dich außerdem bei der zuständigen Datenschutzaufsicht beschweren.
+Du kannst Auskunft über deine Daten verlangen, sie berichtigen und löschen lassen. Schreib dafür an Dieter.Pfleghardt@dvag.de. Du kannst dich außerdem bei der zuständigen Datenschutzaufsicht beschweren.
 
 ## Kein Tracking, keine Cookies
 
