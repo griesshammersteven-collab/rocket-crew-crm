@@ -1,0 +1,150 @@
+-- RLS-Test über execute_sql. Alles in einer Transaktion, am Ende rollback:
+-- Testteam und Test-Logins verschwinden immer. Jede verletzte Annahme -> raise exception.
+-- Struktur: L (leader) -> P1 -> P2 ; L -> P3 (Geschwister von P1)
+begin;
+
+create temp table ids (k text primary key, uid uuid not null default gen_random_uuid());
+insert into ids (k) values ('L'), ('P1'), ('P2'), ('P3');
+insert into auth.users (id, aud, role, email)
+  select uid, 'authenticated', 'authenticated', '__test_' || lower(k) || '@example.invalid' from ids;
+
+insert into teams (id, name) values ('00000000-0000-0000-0000-00000000aaaa', '__test team');
+insert into members (team_id, id, user_id, name, fk, role)
+  select '00000000-0000-0000-0000-00000000aaaa', k, uid, 'Name ' || k,
+         case k when 'P1' then 'L' when 'P2' then 'P1' when 'P3' then 'L' end,
+         case k when 'L' then 'leader' else 'partner' end
+  from ids order by k = 'L' desc, k;
+insert into entries (team_id, member, week) select '00000000-0000-0000-0000-00000000aaaa', k, 1 from ids;
+insert into tasks (team_id, id, owner, t) values
+  ('00000000-0000-0000-0000-00000000aaaa', 't1', 'P1', 'Aufgabe P1'),
+  ('00000000-0000-0000-0000-00000000aaaa', 't2', 'P2', 'Aufgabe P2');
+insert into leads (team_id, id, owner) values ('00000000-0000-0000-0000-00000000aaaa', 'l1', 'P1');
+insert into termine (team_id, id, von, an) values ('00000000-0000-0000-0000-00000000aaaa', 'tm1', 'P1', '{P2}');
+
+-- ===== P1 =====
+select set_config('request.jwt.claims', json_build_object('sub', uid, 'role', 'authenticated')::text, true) from ids where k = 'P1';
+set local role authenticated;
+do $$ declare got text;
+begin
+  select string_agg(member, ',' order by member) into got from entries;
+  if got is distinct from 'P1,P2' then raise exception 'FAIL P1 entries: %', got; end if;
+
+  begin
+    insert into plans (team_id, member, week) values ('00000000-0000-0000-0000-00000000aaaa', 'P3', 1)
+      on conflict (team_id, member, week) do update set data = excluded.data;
+    raise exception 'FAIL P1 darf plans für P3 schreiben';
+  exception when insufficient_privilege then null; end;
+
+  insert into plans (team_id, member, week) values ('00000000-0000-0000-0000-00000000aaaa', 'P2', 1)
+    on conflict (team_id, member, week) do update set data = excluded.data;
+
+  select string_agg(id, ',' order by id) into got from members_public;
+  if got is distinct from 'L,P1' then raise exception 'FAIL P1 members_public: %', got; end if;
+
+  begin
+    update termine set answers = '{"r":{"P1":"ja"}}';
+    raise exception 'FAIL P1 schreibt answers direkt';
+  exception when insufficient_privilege then null; end;
+  perform termin_antwort('tm1', 'ja');
+end $$;
+reset role;
+
+-- ===== P2 =====
+select set_config('request.jwt.claims', json_build_object('sub', uid, 'role', 'authenticated')::text, true) from ids where k = 'P2';
+set local role authenticated;
+do $$ declare got text; n int;
+begin
+  select string_agg(id, ',' order by id) into got from tasks;
+  if got is distinct from 't2' then raise exception 'FAIL P2 tasks: %', got; end if;
+
+  select count(*) into n from termine where id = 'tm1';
+  if n <> 1 then raise exception 'FAIL P2 sieht Einladung nicht'; end if;
+  perform termin_antwort('tm1', 'nein');
+  perform termin_gegenvorschlag('tm1', '2027-01-05', 600);
+  update termine set data = '{"x":1}' where id = 'tm1';
+  get diagnostics n = row_count;
+  if n <> 0 then raise exception 'FAIL P2 ändert fremden Termin'; end if;
+
+  select count(*) into n from leads;
+  if n <> 0 then raise exception 'FAIL P2 sieht Lead von P1'; end if;
+
+  update members set prefs = '{"stil":"dunkel"}' where id = 'P2';
+  get diagnostics n = row_count;
+  if n <> 1 then raise exception 'FAIL P2 darf eigene prefs nicht ändern'; end if;
+  begin
+    update members set name = 'Hack' where id = 'P2';
+    raise exception 'FAIL P2 ändert eigenen Namen';
+  exception when insufficient_privilege then null; end;
+end $$;
+reset role;
+
+-- ===== P3 =====
+select set_config('request.jwt.claims', json_build_object('sub', uid, 'role', 'authenticated')::text, true) from ids where k = 'P3';
+set local role authenticated;
+do $$ declare got text; n int;
+begin
+  select string_agg(name, ',' order by name) into got from members_public;
+  if got is distinct from 'Name L,Name P3' then raise exception 'FAIL P3 members_public: %', got; end if;
+  select string_agg(id, ',' order by id) into got from members;
+  if got is distinct from 'P3' then raise exception 'FAIL P3 members: %', got; end if;
+  select count(*) into n from termine;
+  if n <> 0 then raise exception 'FAIL P3 sieht fremden Termin'; end if;
+  begin
+    perform termin_antwort('tm1', 'ja');
+    raise exception 'FAIL P3 antwortet auf fremden Termin';
+  exception when insufficient_privilege then null; end;
+end $$;
+reset role;
+
+-- ===== L =====
+select set_config('request.jwt.claims', json_build_object('sub', uid, 'role', 'authenticated')::text, true) from ids where k = 'L';
+set local role authenticated;
+do $$ declare got text; n int;
+begin
+  insert into plans (team_id, member, week, data) values ('00000000-0000-0000-0000-00000000aaaa', 'P2', 1, '{"a":1}')
+    on conflict (team_id, member, week) do update set data = excluded.data;
+  select string_agg(member, ',' order by member) into got from entries;
+  if got is distinct from 'L,P1,P2,P3' then raise exception 'FAIL L entries: %', got; end if;
+  select count(*) into n from leads;
+  if n <> 1 then raise exception 'FAIL L sieht Team-Lead nicht'; end if;
+  select count(*) into n from tasks;
+  if n <> 0 then raise exception 'FAIL L sieht fremde tasks'; end if;
+  update members set name = 'Neu P2' where id = 'P2';
+  get diagnostics n = row_count;
+  if n <> 1 then raise exception 'FAIL L darf Partner nicht ändern'; end if;
+end $$;
+reset role;
+
+-- ===== anon =====
+set local role anon;
+do $$ begin
+  begin
+    perform 1 from entries;
+    raise exception 'FAIL anon liest entries';
+  exception when insufficient_privilege then null; end;
+end $$;
+reset role;
+
+-- ===== inaktiv: P3 sieht nichts mehr =====
+update members set aktiv = false where id = 'P3' and team_id = '00000000-0000-0000-0000-00000000aaaa';
+select set_config('request.jwt.claims', json_build_object('sub', uid, 'role', 'authenticated')::text, true) from ids where k = 'P3';
+set local role authenticated;
+do $$ declare n int;
+begin
+  select count(*) into n from entries;
+  if n <> 0 then raise exception 'FAIL inaktiver P3 sieht entries'; end if;
+end $$;
+reset role;
+
+-- Antworten stehen korrekt in answers (als postgres geprüft)
+do $$ declare a jsonb;
+begin
+  select answers into a from termine where id = 'tm1' and team_id = '00000000-0000-0000-0000-00000000aaaa';
+  if a->'r' is distinct from '{"P1":"ja","P2":"nein"}'::jsonb
+     or a->'vs'->'P2' is distinct from '{"d":"2027-01-05","s":600}'::jsonb then
+    raise exception 'FAIL answers: %', a;
+  end if;
+end $$;
+
+select 'RLS-TEST GRÜN' as ergebnis;
+rollback;
