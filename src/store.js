@@ -30,15 +30,15 @@ export function toRows(S, { team_id: T, me, role }) {
   for (const p of S.p || []) {
     if (!lead && p.id !== me) continue;
     const r = row({
-      id: p.id, name: p.name, stufe: p.stufe, fk: p.fk ?? null, role: p.role ?? 'partner',
-      aktiv: p.aktiv ?? true, seit: p.seit, ziel_e: p.zielE ?? null, verd: p.verd,
-      folge_soll: p.folgeSoll, folge_ist: p.folgeIst, mail: p.mail ?? null,
+      id: p.id, name: p.name ?? '', stufe: p.stufe, fk: p.fk ?? null, role: p.role ?? 'partner',
+      aktiv: p.aktiv ?? true, seit: p.seit ?? null, ziel_e: p.zielE ?? null, verd: p.verd ?? 0, // NOT NULL-Spalten nie null/undefined
+      folge_soll: p.folgeSoll ?? 0, folge_ist: p.folgeIst ?? 0, mail: p.mail ?? null,
     });
     const prefs = p.id === me && Object.fromEntries(PREF_KEYS.filter((k) => S[k] !== undefined).map((k) => [k, S[k]]));
     if (lead) { if (prefs) r.prefs = prefs; add('members', r, p.id); }
     else add('members', { team_id: T, id: p.id, prefs }, p.id); // nur die eigenen Prefs, nie Stammdaten
   }
-  if (lead) (S.st || []).forEach((s, i) => add('stufen', row({ id: s.id, ord: i, name: s.name, ziel: s.ziel, eur: s.eur, erf: s.erf, dif: s.dif ?? null }), s.id));
+  if (lead) (S.st || []).forEach((s, i) => add('stufen', row({ id: s.id, ord: i, name: s.name ?? '', ziel: s.ziel, eur: s.eur, erf: s.erf, dif: s.dif ?? null }), s.id));
   for (const [t, src] of [['entries', S.e], ['plans', S.plan], ['reflections', S.refl], ['urlaub', S.urlaub]])
     for (const m in src || {}) for (const w in src[m]) {
       const v = src[m][w];
@@ -148,6 +148,7 @@ export function save() {
   for (const [t, rows] of upserts) for (const r of rows) {
     // Partner dürfen nur die eigene Zeile ändern, und zwar per UPDATE: ein Upsert prüft NOT NULL auf der Insert-Zeile
     if (t === 'members' && ctx.role !== 'leader') queue.set(rowKey(t, r), { t, upd: { prefs: r.prefs }, match: { team_id: r.team_id, id: r.id } });
+    else if (t === 'teams') queue.set(rowKey(t, r), { t, upd: { settings: r.settings }, match: { id: r.id } }); // Upsert scheitert an teams.name NOT NULL
     else queue.set(rowKey(t, r), { t, up: r });
   }
   for (const [t, keys] of deletes) for (const k of keys) {

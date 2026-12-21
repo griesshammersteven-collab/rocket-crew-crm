@@ -47,6 +47,7 @@ function mockClient(S0) {
       upsert: async (rows, { onConflict }) => {
         guard(); calls.push(['upsert', t, rows.length]);
         if (denied()) return denied();
+        if (t === 'teams' && rows.some((r) => !('name' in r))) return { data: null, error: { code: '23502', message: 'null value in column "name" violates not-null constraint' }, status: 400, statusText: 'Bad Request' };
         if (t === 'members' && rows.some((r) => !('name' in r))) return { data: null, error: { code: '23502', message: 'null value in column "name" violates not-null constraint' }, status: 400, statusText: 'Bad Request' };
         const cols = onConflict.split(','), union = [...new Set(rows.flatMap(Object.keys))];
         for (const r of rows) {
@@ -288,5 +289,34 @@ describe('Rollen (RLS-Review)', () => {
     expect(client.tables.members.find((r) => r.id === 'p1').prefs.hz.nz).toBe('p1-notiz');
     expect(client.tables.members.find((r) => r.id === 'p1').name).toBe('Jana');
     vi.useRealTimers();
+  });
+
+  it('Leitung schreibt Team-Einstellungen per UPDATE statt Upsert', async () => {
+    vi.useFakeTimers();
+    const S = mkS(), client = mockClient(S), st = [];
+    onStatus((x) => st.push(x));
+    init({ client, ...ctx, getS: () => S });
+    S.fun = { neu: 2 }; save();
+    await vi.advanceTimersByTimeAsync(400);
+    expect(client.calls).toEqual([['update', 'teams', { id: 'T1' }]]);
+    expect(st.at(-1)).toBe('saved');
+    expect(client.tables.teams[0].settings.fun).toEqual({ neu: 2 });
+    vi.useRealTimers();
+  });
+
+  it('Mitgliederzeile der Leitung sendet NOT NULL-Spalten nie als null', () => {
+    const S = mkS();
+    S.p.push({ id: 'neu', fk: 'L', stufe: 's0' });
+    S.st.push({ id: 's9' });
+    const r = toRows(S, ctx).get('members').get('members|T1|neu');
+    for (const k of ['name', 'role', 'aktiv', 'verd', 'folge_soll', 'folge_ist'])
+      expect(r[k], k).not.toBeNull(), expect(r[k], k).not.toBeUndefined();
+    expect(r).toMatchObject({ name: '', role: 'partner', aktiv: true, verd: 0, folge_soll: 0, folge_ist: 0 });
+    expect(toRows(S, ctx).get('stufen').get('stufen|T1|s9').name).toBe('');
+  });
+
+  it('Lead behält owner wie geladen', () => {
+    const S = mkS(); S.l[0].owner = 'L';
+    expect(toRows(S, { ...ctx, me: 'p1' }).get('leads').get('leads|T1|l1').owner).toBe('L');
   });
 });
