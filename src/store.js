@@ -20,22 +20,25 @@ const PREF_KEYS = ['hz', 'dsg', 'sty']; // Widgets/Fokus, Design, Stil: nur Pref
 
 const copy = (m) => new Map([...m].map(([t, rows]) => [t, new Map([...rows].map(([k, r]) => [k, JSON.parse(JSON.stringify(r))]))]));
 
-export function toRows(S, { team_id: T, me }) {
+export function toRows(S, { team_id: T, me, role }) {
   const out = new Map(TABLES.map((t) => [t, new Map()]));
   const add = (t, row, ...id) => out.get(t).set([t, T, ...id].join('|'), row);
   const row = (o) => ({ team_id: T, ...o });
 
-  add('teams', { id: T, settings: { ...S.tset, pos: S.pos, fun: S.fun } }, T);
+  const lead = role === 'leader'; // teams, stufen und fremde Mitgliederzeilen darf nur die Leitung schreiben (RLS)
+  if (lead) add('teams', { id: T, settings: { ...S.tset, pos: S.pos, fun: S.fun } }, T);
   for (const p of S.p || []) {
+    if (!lead && p.id !== me) continue;
     const r = row({
-      id: p.id, name: p.name, stufe: p.stufe, fk: p.fk ?? null, role: p.fk ? 'partner' : 'leader',
+      id: p.id, name: p.name, stufe: p.stufe, fk: p.fk ?? null, role: p.role ?? 'partner',
       aktiv: p.aktiv ?? true, seit: p.seit, ziel_e: p.zielE ?? null, verd: p.verd,
       folge_soll: p.folgeSoll, folge_ist: p.folgeIst, mail: p.mail ?? null,
     });
-    if (p.id === me) r.prefs = Object.fromEntries(PREF_KEYS.filter((k) => S[k] !== undefined).map((k) => [k, S[k]]));
-    add('members', r, p.id);
+    const prefs = p.id === me && Object.fromEntries(PREF_KEYS.filter((k) => S[k] !== undefined).map((k) => [k, S[k]]));
+    if (lead) { if (prefs) r.prefs = prefs; add('members', r, p.id); }
+    else add('members', { team_id: T, id: p.id, prefs }, p.id); // nur die eigenen Prefs, nie Stammdaten
   }
-  (S.st || []).forEach((s, i) => add('stufen', row({ id: s.id, ord: i, name: s.name, ziel: s.ziel, eur: s.eur, erf: s.erf, dif: s.dif ?? null }), s.id));
+  if (lead) (S.st || []).forEach((s, i) => add('stufen', row({ id: s.id, ord: i, name: s.name, ziel: s.ziel, eur: s.eur, erf: s.erf, dif: s.dif ?? null }), s.id));
   for (const [t, src] of [['entries', S.e], ['plans', S.plan], ['reflections', S.refl], ['urlaub', S.urlaub]])
     for (const m in src || {}) for (const w in src[m]) {
       const v = src[m][w];
@@ -47,7 +50,7 @@ export function toRows(S, { team_id: T, me }) {
     for (const n of l.no || []) add('lead_notes', row({ id: n.id, lead: l.id, by: n.by, d: n.d, t: n.t, x: n.x }), n.id);
   }
   for (const o of S.own || []) add('tasks', row({ id: o.id, owner: o.by, t: o.t, d: o.d, done: !!o.done }), o.id);
-  for (const t of S.t || []) add('termine', row({ id: t.id, von: t.von, an: t.an || [], data: omit(t, 'id', 'von', 'an', 'no', 'r', 'vs'), notes: t.no || [] }), t.id);
+  for (const t of S.t || []) if (t.von === me) add('termine', row({ id: t.id, von: t.von, an: t.an || [], data: omit(t, 'id', 'von', 'an', 'no', 'r', 'vs'), notes: t.no || [] }), t.id);
   for (const m of new Set([...Object.keys(S.mm || {}), ...Object.keys(S.mmc || {})]))
     add('mindmaps', row({ member: m, cats: S.mmc?.[m] ?? [], items: S.mm?.[m] ?? [] }), m);
   if (S.rc) add('rechner', row({ member: me, rows: S.rc }), me);
@@ -76,7 +79,7 @@ export async function load(client, { team_id: T, me }) {
   if (team.fun) S.fun = team.fun;
   S.tset = omit(team, 'pos', 'fun');
   for (const r of R.members) {
-    const p = { id: r.id, name: r.name, stufe: r.stufe, fk: r.fk, aktiv: r.aktiv, seit: r.seit, verd: r.verd, folgeSoll: r.folge_soll, folgeIst: r.folge_ist, mail: r.mail };
+    const p = { id: r.id, name: r.name, stufe: r.stufe, fk: r.fk, role: r.role, aktiv: r.aktiv, seit: r.seit, verd: r.verd, folgeSoll: r.folge_soll, folgeIst: r.folge_ist, mail: r.mail };
     if (r.ziel_e != null) p.zielE = r.ziel_e;
     S.p.push(p);
     if (r.id === me) for (const k of PREF_KEYS) if (r.prefs?.[k] !== undefined) S[k] = r.prefs[k];
@@ -131,8 +134,8 @@ const emit = (s) => { if (s !== status) { status = s; listeners.forEach((f) => f
 export const onStatus = (cb) => { listeners.add(cb); return () => listeners.delete(cb); };
 
 // Aufrufen, nachdem S aus load() gebaut ist (Schnappschuss = aktueller Stand von S)
-export function init({ client, team_id, me, getS }) {
-  ctx = { client, team_id, me, getS };
+export function init({ client, team_id, me, role, getS }) {
+  ctx = { client, team_id, me, role, getS };
   snap = toRows(getS(), ctx);
   queue = new Map();
   clearTimeout(timer);

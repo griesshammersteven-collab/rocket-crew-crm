@@ -1,12 +1,12 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { load, toRows, diff, init, save, onStatus, lastError } from '../src/store.js';
 
-const ctx = { team_id: 'T1', me: 'L' };
+const ctx = { team_id: 'T1', me: 'L', role: 'leader' };
 
 const mkS = () => ({
   p: [
-    { id: 'L', name: 'Thomas', stufe: 's5', fk: null, aktiv: true, seit: 2009, zielE: null, mail: 'l@beispiel.de', verd: 25000, folgeSoll: 10000, folgeIst: 9200 },
-    { id: 'p1', name: 'Jana', stufe: 's3', fk: 'L', aktiv: true, seit: 2015, zielE: 80, verd: 5000, folgeSoll: 3000, folgeIst: 2700 },
+    { id: 'L', role: 'leader', name: 'Thomas', stufe: 's5', fk: null, aktiv: true, seit: 2009, zielE: null, mail: 'l@beispiel.de', verd: 25000, folgeSoll: 10000, folgeIst: 9200 },
+    { id: 'p1', role: 'partner', name: 'Jana', stufe: 's3', fk: 'L', aktiv: true, seit: 2015, zielE: 80, verd: 5000, folgeSoll: 3000, folgeIst: 2700 },
   ],
   st: [{ id: 's0', name: 'VM03', ziel: 30, eur: 2, erf: 1 }, { id: 's3', name: 'GSL', ziel: 90, eur: 8, erf: 4, dif: 3 }],
   e: { L: { 50: { pl: 10, ei: 5, ab: 3, te: 4, et: 2, be: 1, re: 0, em: 3 } }, p1: { 50: { pl: 8, ei: 2 } } },
@@ -225,5 +225,45 @@ describe('load Details', () => {
     expect(S.boese).toBeUndefined();
     expect(S.p[0].mail).toBe('l@beispiel.de');
     expect('zielE' in S.p[0]).toBe(false);
+  });
+});
+
+describe('Rollen (RLS-Review)', () => {
+  it('fremde Termine erzeugen keine Schreibzeile, eigene schon', () => {
+    const S = mkS();
+    S.t.push({ id: 't2', von: 'p1', an: ['L'], titel: 'Fremd' });
+    const rows = toRows(S, ctx).get('termine');
+    expect([...rows.keys()]).toEqual(['termine|T1|t1']);
+    const prev = toRows(S, ctx);
+    S.t[1].titel = 'geändert'; S.t = S.t.filter((x) => x.id !== 't2');
+    const d = diff(prev, toRows(S, ctx));
+    expect(d.upserts.size + d.deletes.size).toBe(0);
+  });
+
+  it('Partner schreibt nie teams/stufen und nur eigene prefs', () => {
+    const pc = { team_id: 'T1', me: 'p1', role: 'partner' };
+    const S = mkS(), prev = toRows(S, pc);
+    expect(prev.get('teams').size + prev.get('stufen').size).toBe(0);
+    expect([...prev.get('members').values()].map((r) => Object.keys(r).sort())).toEqual([['id', 'prefs', 'team_id']]);
+    S.fun = { neu: 1 }; S.pos.push({ k: 'x' }); S.st.pop(); S.p[0].name = 'X'; S.hz = { nz: 'neu' };
+    const d = diff(prev, toRows(S, pc));
+    expect([...d.upserts.keys()]).toEqual(['members']);
+    expect(d.upserts.get('members')).toEqual([{ team_id: 'T1', id: 'p1', prefs: { hz: { nz: 'neu' }, dsg: 'gold', sty: 'ag' } }]);
+    expect(d.deletes.size).toBe(0);
+  });
+
+  it('Leitung schreibt teams und stufen', () => {
+    const S = mkS(), prev = toRows(S, ctx);
+    S.fun = { neu: 1 }; S.st[0].ziel = 31;
+    expect([...diff(prev, toRows(S, ctx)).upserts.keys()].sort()).toEqual(['stufen', 'teams']);
+  });
+
+  it('role bleibt erhalten (kein Ableiten aus fk), neue Mitglieder sind partner', async () => {
+    const S0 = mkS(); S0.p[1].role = 'leader'; // Unterleitung mit fk
+    const S = await load(mockClient(S0), ctx);
+    expect(S.p.find((p) => p.id === 'p1').role).toBe('leader');
+    expect(toRows(S, ctx).get('members').get('members|T1|p1').role).toBe('leader');
+    S.p.push({ id: 'n', name: 'Neu', stufe: 's0', fk: 'L' });
+    expect(toRows(S, ctx).get('members').get('members|T1|n').role).toBe('partner');
   });
 });
