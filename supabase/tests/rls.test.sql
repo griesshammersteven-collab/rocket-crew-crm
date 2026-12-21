@@ -114,6 +114,22 @@ begin
   update teams set settings = '{"p":1}';
   get diagnostics n = row_count;
   if n <> 0 then raise exception 'FAIL Partner ändert teams.settings'; end if;
+
+  -- Partner: neues Mitglied per Upsert -> abgelehnt (0006)
+  begin
+    insert into members (team_id, id, name, role, fk) values ('00000000-0000-0000-0000-00000000aaaa', 'N2', 'Neu 2', 'partner', 'P2')
+      on conflict (team_id, id) do update set name = excluded.name;
+    raise exception 'FAIL Partner legt Mitglied an';
+  exception when insufficient_privilege then null; end;
+  -- Partner: neue eigene Zeilen per Upsert (0006)
+  insert into entries (team_id, member, week, data) values ('00000000-0000-0000-0000-00000000aaaa', 'P2', 2, '{}')
+    on conflict (team_id, member, week) do update set data = excluded.data;
+  insert into tasks (team_id, id, owner, t) values ('00000000-0000-0000-0000-00000000aaaa', 't4', 'P2', 'neu')
+    on conflict (team_id, id) do update set t = excluded.t;
+  insert into mindmaps (team_id, member) values ('00000000-0000-0000-0000-00000000aaaa', 'P2')
+    on conflict (team_id, member) do update set cats = excluded.cats;
+  insert into rechner (team_id, member) values ('00000000-0000-0000-0000-00000000aaaa', 'P2')
+    on conflict (team_id, member) do update set rows = excluded.rows;
 end $$;
 reset role;
 
@@ -142,7 +158,7 @@ do $$ declare got text; n int;
 begin
   insert into plans (team_id, member, week, data) values ('00000000-0000-0000-0000-00000000aaaa', 'P2', 1, '{"a":1}')
     on conflict (team_id, member, week) do update set data = excluded.data;
-  select string_agg(member, ',' order by member) into got from entries;
+  select string_agg(member, ',' order by member) into got from entries where week = 1;
   if got is distinct from 'L,P1,P2,P3' then raise exception 'FAIL L entries: %', got; end if;
   select count(*) into n from leads;
   if n <> 3 then raise exception 'FAIL L sieht Team-Leads nicht: %', n; end if;
@@ -179,6 +195,48 @@ begin
   update members set stufe = 'S5', verd = 9 where id = 'L';
   select stufe || '/' || verd into got from members where id = 'L';
   if got is distinct from 'S5/9' then raise exception 'FAIL L eigene stufe/verd: %', got; end if;
+
+  -- Wurzel-Leader: neues Mitglied per Upsert (0006, R26)
+  insert into members (team_id, id, name, role, fk) values ('00000000-0000-0000-0000-00000000aaaa', 'N1', 'Neu 1', 'partner', 'P1')
+    on conflict (team_id, id) do update set name = excluded.name, fk = excluded.fk;
+  select fk into got from members where id = 'N1';
+  if got is distinct from 'P1' then raise exception 'FAIL L legt Mitglied per Upsert an: %', got; end if;
+  -- neue Zeilen per Upsert in allen Datentabellen (0006)
+  insert into entries (team_id, member, week, data) values ('00000000-0000-0000-0000-00000000aaaa', 'L', 2, '{}')
+    on conflict (team_id, member, week) do update set data = excluded.data;
+  insert into plans (team_id, member, week, data) values ('00000000-0000-0000-0000-00000000aaaa', 'P3', 2, '{}')
+    on conflict (team_id, member, week) do update set data = excluded.data;
+  insert into month_plans (team_id, member, month, data) values ('00000000-0000-0000-0000-00000000aaaa', 'P2', '2027-01', '{}')
+    on conflict (team_id, member, month) do update set data = excluded.data;
+  insert into reflections (team_id, member, week, text) values ('00000000-0000-0000-0000-00000000aaaa', 'P1', 2, 'gut')
+    on conflict (team_id, member, week) do update set text = excluded.text;
+  insert into urlaub (team_id, member, week) values ('00000000-0000-0000-0000-00000000aaaa', 'P3', 2)
+    on conflict (team_id, member, week) do update set updated_at = excluded.updated_at;
+  insert into stufen (team_id, id, name, ord) values ('00000000-0000-0000-0000-00000000aaaa', 's1', 'Stufe 1', 1)
+    on conflict (team_id, id) do update set name = excluded.name;
+  insert into lead_notes (team_id, id, lead, "by", x) values ('00000000-0000-0000-0000-00000000aaaa', 'n1', 'l3', 'L', 'Notiz')
+    on conflict (team_id, id) do update set x = excluded.x;
+  insert into tasks (team_id, id, owner, t) values ('00000000-0000-0000-0000-00000000aaaa', 't3', 'L', 'neu')
+    on conflict (team_id, id) do update set t = excluded.t;
+  insert into termine (team_id, id, von, an, data) values ('00000000-0000-0000-0000-00000000aaaa', 'tm2', 'L', '{P1}', '{}')
+    on conflict (team_id, id) do update set an = excluded.an, data = excluded.data;
+  insert into mindmaps (team_id, member) values ('00000000-0000-0000-0000-00000000aaaa', 'L')
+    on conflict (team_id, member) do update set cats = excluded.cats;
+  insert into rechner (team_id, member) values ('00000000-0000-0000-0000-00000000aaaa', 'L')
+    on conflict (team_id, member) do update set rows = excluded.rows;
+  select count(*) into n from (
+    select 1 from entries where member = 'L' and week = 2 union all
+    select 1 from plans where member = 'P3' and week = 2 union all
+    select 1 from month_plans where member = 'P2' union all
+    select 1 from reflections where member = 'P1' and week = 2 union all
+    select 1 from urlaub where member = 'P3' and week = 2 union all
+    select 1 from stufen where id = 's1' union all
+    select 1 from lead_notes where id = 'n1' union all
+    select 1 from tasks where id = 't3' union all
+    select 1 from termine where id = 'tm2' union all
+    select 1 from mindmaps where member = 'L' union all
+    select 1 from rechner where member = 'L') x;
+  if n <> 11 then raise exception 'FAIL L neue Zeilen per Upsert: %', n; end if;
 end $$;
 reset role;
 
