@@ -1,6 +1,7 @@
 // Anmeldung, eigenes Passwort beim ersten Login, gesperrter Zugang und abgelaufene Sitzung.
 // Die Bildschirme liegen als Overlay über der App: läuft die Sitzung ab, bleiben Zustand und Warteschlange erhalten.
 import { flush, onStatus } from './store.js';
+import { DS_HTML } from './datenschutz.js';
 
 const $ = (s) => document.querySelector(s);
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -52,7 +53,7 @@ function login(note) {
     <p class="note neg" id="a-err" role="alert"></p>
     <div class="tact"><button class="btn pri">Anmelden</button><button type="button" class="btn ghost" data-auth="forgot" aria-controls="a-forgot" aria-expanded="false">Passwort vergessen</button></div>
     <p class="note" id="a-forgot" hidden>Frag deinen Gruppenleiter nach einem neuen Startpasswort.</p>
-  </form>`);
+  </form><details class="note"><summary>Datenschutz</summary>${DS_HTML}</details>`);
 }
 function pwset() {
   screen(`<h1 id="auth-h">Eigenes Passwort festlegen</h1><p class="sub">Du meldest dich mit einem Startpasswort an. Leg jetzt dein eigenes fest, mindestens ${MIN} Zeichen.</p>

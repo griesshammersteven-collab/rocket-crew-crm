@@ -5,6 +5,7 @@ import * as C from './calc.js';
 import { load, init, save as storeSave, flush, onStatus, lastError } from './store.js';
 import { downloadIcs } from './ics.js';
 import { memberAdmin, pwAdd, pwBox, clearPw, PWHINT } from './auth.js';
+import { DS_HTML } from './datenschutz.js';
 // Pilot: Anfragesystem, Kampagnen, Report, Call the Client und alle KI-Knöpfe sind aus
 export const PILOT = true;
 const LSK='rc-crm'; // localStorage nur für Stil und Design als Rückfall, bevor die Daten geladen sind
@@ -1126,7 +1127,8 @@ document.addEventListener('click',e=>{const t=e.target.closest('[data-act="backu
   if(t.dataset.act==='backup')backup();else{ls(BKH(),TODAY);render();focusMain()}});
 // Nach dem Ausblenden ist der fokussierte Knopf weg: Fokus auf die Überschrift oder das erste Panel
 function focusMain(){const h=$('#app h1')||$('#app .panel');if(h){h.tabIndex=-1;h.focus()}}
-const R={einrichtung,cockpit:()=>bakHint()+cockpit(),termine,struktur,woche,leads:H(leads),mindmap:H(mindmap),stufen,rechner,umsatz,...(PILOT?{}:{coach,kampagnen:H(kampagnen),anfragen:H(anfragen),report:H(report)})};
+function datenschutz(){return `<div class="head"><h1>Datenschutz</h1></div><section class="panel">${DS_HTML}</section>`}
+const R={einrichtung,datenschutz,cockpit:()=>bakHint()+cockpit(),termine,struktur,woche,leads:H(leads),mindmap:H(mindmap),stufen,rechner,umsatz,...(PILOT?{}:{coach,kampagnen:H(kampagnen),anfragen:H(anfragen),report:H(report)})};
 const ro=new ResizeObserver(()=>drawTrend());
 // Route als Variable statt nur im URL-Hash: im eingebetteten Artifact kommt hashchange verzögert oder gar nicht.
 let cur=R[location.hash.slice(1)]?location.hash.slice(1):'cockpit';
