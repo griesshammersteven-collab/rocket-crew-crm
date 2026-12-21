@@ -46,11 +46,13 @@ Deno.serve(async (req) => {
 
   let b: Record<string, unknown>;
   try { b = await req.json(); } catch { return fail(400, 'Ungültige Anfrage.'); }
+  if (!b || typeof b !== 'object' || Array.isArray(b)) return fail(400, 'Ungültige Anfrage.');
   const str = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
 
   if (b.action === 'create') {
     const name = str(b.name), email = str(b.email).toLowerCase(), stufe = str(b.stufe), fk = str(b.fk);
     if (!name) return fail(400, 'Bitte einen Namen angeben.');
+    if (name.length > 100) return fail(400, 'Der Name ist zu lang (höchstens 100 Zeichen).');
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return fail(400, 'Bitte eine gültige E-Mail-Adresse angeben.');
     const { data: st } = await admin.from('stufen').select('id').eq('team_id', team).eq('id', stufe).maybeSingle();
     if (!st) return fail(400, 'Diese Karrierestufe gibt es nicht.');
@@ -62,15 +64,18 @@ Deno.serve(async (req) => {
       email, password: pw, email_confirm: true, user_metadata: { must_change: true },
     });
     if (ue || !u?.user) {
-      const dup = ue?.status === 422 || /already|registered|exists/i.test(ue?.message ?? '');
-      return dup ? fail(409, 'Diese E-Mail-Adresse ist bereits vergeben.') : fail(500, 'Konto konnte nicht angelegt werden.');
+      const dup = (ue as { code?: string } | null)?.code === 'email_exists' || /already|registered|exists/i.test(ue?.message ?? '');
+      if (dup) return fail(409, 'Diese E-Mail-Adresse ist bereits vergeben.');
+      if (ue?.status === 422) return fail(400, `Konto konnte nicht angelegt werden: ${ue.message}`);
+      return fail(500, 'Konto konnte nicht angelegt werden.');
     }
     const id = memberId();
     const { error: ie } = await admin.from('members').insert({
       team_id: team, id, user_id: u.user.id, name, stufe, fk, role: 'partner', aktiv: true, mail: email,
     });
     if (ie) {
-      await admin.auth.admin.deleteUser(u.user.id); // keine Waisen
+      const { error: de } = await admin.auth.admin.deleteUser(u.user.id); // keine Waisen
+      if (de) return fail(500, 'Partner konnte nicht gespeichert werden, und das neue Konto konnte nicht entfernt werden. Bitte beim Support melden.');
       return fail(500, 'Partner konnte nicht gespeichert werden.');
     }
     return json({ member_id: id, start_password: pw });

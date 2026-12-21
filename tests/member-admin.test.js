@@ -39,6 +39,8 @@ describe.skipIf(!ANON)('member-admin', () => {
     expect((await admin(L, { action: 'create', name: 'X', email: 'kaputt', stufe: 'S1', fk: 'L' })).status).toBe(400);
     expect((await admin(L, { action: 'create', name: 'X', email: 'a@b.de', stufe: 'nix', fk: 'L' })).status).toBe(400);
     expect((await admin(L, { action: 'create', name: 'X', email: 'a@b.de', stufe: 'S1', fk: 'nix' })).status).toBe(400);
+    expect((await admin(L, { action: 'create', name: 'x'.repeat(101), email: 'a@b.de', stufe: 'S1', fk: 'L' })).status).toBe(400);
+    expect((await admin(L, null)).status).toBe(400);
   });
 
   it('Partner und Unter-Leader bekommen 403', async () => {

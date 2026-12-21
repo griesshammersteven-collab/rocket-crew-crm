@@ -266,6 +266,31 @@ begin
 end $$;
 reset role;
 
+-- ===== L: user_id nur über service_role (0007, R27) =====
+-- echte, noch unverknüpfte auth-uuid (FK + unique user_id)
+insert into auth.users (id, aud, role, email)
+  values ('00000000-0000-0000-0000-0000000000ee', 'authenticated', 'authenticated', '__test_orphan@example.invalid');
+select set_config('t.other', '00000000-0000-0000-0000-0000000000ee', true);
+select set_config('request.jwt.claims', json_build_object('sub', uid, 'role', 'authenticated')::text, true) from ids where k = 'L';
+set local role authenticated;
+do $$ declare u uuid; before_u uuid;
+begin
+  select user_id into before_u from members where id = 'P2';
+  update members set user_id = current_setting('t.other')::uuid where id = 'P2';
+  select user_id into u from members where id = 'P2';
+  if u is distinct from before_u then raise exception 'FAIL L ändert user_id per update'; end if;
+  insert into members (team_id, id, name, role, fk, user_id)
+    values ('00000000-0000-0000-0000-00000000aaaa', 'P2', 'x', 'partner', 'P1', current_setting('t.other')::uuid)
+    on conflict (team_id, id) do update set user_id = excluded.user_id, name = excluded.name;
+  select user_id into u from members where id = 'P2';
+  if u is distinct from before_u then raise exception 'FAIL L ändert user_id per upsert'; end if;
+  insert into members (team_id, id, name, role, fk, user_id)
+    values ('00000000-0000-0000-0000-00000000aaaa', 'PX', 'neu', 'partner', 'L', current_setting('t.other')::uuid);
+  select user_id into u from members where id = 'PX';
+  if u is not null then raise exception 'FAIL L insert mit user_id: %', u; end if;
+end $$;
+reset role;
+
 -- ===== anon =====
 set local role anon;
 do $$ begin
