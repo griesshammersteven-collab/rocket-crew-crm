@@ -14,6 +14,7 @@ insert into members (team_id, id, user_id, name, fk, role)
          case k when 'P1' then 'L' when 'P2' then 'P1' when 'P3' then 'L' end,
          case k when 'L' then 'leader' else 'partner' end
   from ids order by k = 'L' desc, k;
+update members set stufe = 'S2' where id = 'P2';  -- Leader hat stufe geändert, P2 hält noch S1
 insert into entries (team_id, member, week) select '00000000-0000-0000-0000-00000000aaaa', k, 1 from ids;
 insert into tasks (team_id, id, owner, t) values
   ('00000000-0000-0000-0000-00000000aaaa', 't1', 'P1', 'Aufgabe P1'),
@@ -46,6 +47,12 @@ begin
     raise exception 'FAIL P1 schreibt answers direkt';
   exception when insufficient_privilege then null; end;
   perform termin_antwort('tm1', 'ja');
+
+  begin
+    insert into leads (team_id, id, owner, pt) values ('00000000-0000-0000-0000-00000000aaaa', 'l2', 'P3', 'P1')
+      on conflict (team_id, id) do update set owner = excluded.owner, pt = excluded.pt;
+    raise exception 'FAIL P1 legt Lead bei Geschwister P3 ab';
+  exception when insufficient_privilege then null; end;
 end $$;
 reset role;
 
@@ -71,9 +78,23 @@ begin
   update members set prefs = '{"stil":"dunkel"}' where id = 'P2';
   get diagnostics n = row_count;
   if n <> 1 then raise exception 'FAIL P2 darf eigene prefs nicht ändern'; end if;
+  -- Nicht-prefs-Änderung wird stillschweigend verworfen (0003)
+  update members set name = 'Hack' where id = 'P2';
+  select name into got from members where id = 'P2';
+  if got <> 'Name P2' then raise exception 'FAIL P2 ändert eigenen Namen: %', got; end if;
+
+  -- Upsert wie PostgREST: eigene Zeile, veraltete stufe, fk-Versuch -> nur prefs ändert sich
+  insert into members (team_id, id, name, role, stufe, fk, prefs)
+    values ('00000000-0000-0000-0000-00000000aaaa', 'P2', 'Name P2', 'leader', 'S1', 'L', '{"stil":"hell"}')
+    on conflict (team_id, id) do update set name = excluded.name, role = excluded.role,
+      stufe = excluded.stufe, fk = excluded.fk, prefs = excluded.prefs;
+  select stufe || '/' || fk || '/' || role || '/' || (prefs->>'stil') into got from members where id = 'P2';
+  if got is distinct from 'S2/P1/partner/hell' then raise exception 'FAIL P2 upsert eigene Zeile: %', got; end if;
+
   begin
-    update members set name = 'Hack' where id = 'P2';
-    raise exception 'FAIL P2 ändert eigenen Namen';
+    insert into teams (id, name, settings) values ('00000000-0000-0000-0000-00000000aaaa', '__test team', '{"x":1}')
+      on conflict (id) do update set settings = excluded.settings;
+    raise exception 'FAIL Partner darf teams upserten';
   exception when insufficient_privilege then null; end;
 end $$;
 reset role;
@@ -112,6 +133,21 @@ begin
   update members set name = 'Neu P2' where id = 'P2';
   get diagnostics n = row_count;
   if n <> 1 then raise exception 'FAIL L darf Partner nicht ändern'; end if;
+
+  -- Wurzel-Leader (fk null) upsertet eigene Zeile
+  insert into members (team_id, id, name, role, prefs)
+    values ('00000000-0000-0000-0000-00000000aaaa', 'L', 'Name L', 'leader', '{"stil":"gold"}')
+    on conflict (team_id, id) do update set name = excluded.name, role = excluded.role, prefs = excluded.prefs;
+  select prefs->>'stil' into got from members where id = 'L';
+  if got is distinct from 'gold' then raise exception 'FAIL L upsert eigene Zeile: %', got; end if;
+
+  insert into teams (id, name, settings) values ('00000000-0000-0000-0000-00000000aaaa', '__test team', '{"x":1}')
+    on conflict (id) do update set settings = excluded.settings;
+  select settings->>'x' into got from teams;
+  if got is distinct from '1' then raise exception 'FAIL L teams upsert: %', got; end if;
+
+  insert into leads (team_id, id, owner) values ('00000000-0000-0000-0000-00000000aaaa', 'l3', 'P2')
+    on conflict (team_id, id) do update set owner = excluded.owner;
 end $$;
 reset role;
 
