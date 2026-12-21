@@ -264,6 +264,10 @@ describe('Crew-Seite: Partner verwalten', () => {
     await wait(() => expect($('[data-sel="p1"]').textContent).toContain('inaktiv'));
     expect(c.functions.invoke).toHaveBeenCalledWith('member-admin', { body: { action: 'deactivate', member_id: 'p1' } });
     expect($('[data-mask="activate"]').textContent).toBe('Aktivieren');
+    // Bearbeiten-Formular ohne Aktiv-Haken (läuft nur noch über member-admin), Speichern geht weiter
+    expect($('#edit [name="aktiv"]')).toBeNull();
+    fill('#e-z', '12'); submit('#edit');
+    expect(app._S().p.find((x) => x.id === 'p1')).toMatchObject({ zielE: 12, fk: 'u1', aktiv: false });
   });
 
   it('Fehler von member-admin erscheint im Formular', async () => {

@@ -1331,7 +1331,7 @@ document.addEventListener('submit',e=>{
     S.t.push(t);tw=isoW(t.d);tsel=t.id;save();afterSaved(t.id,()=>tAnswer(t.id,'ja'));render();toast(an.length?`Anfrage an ${an.map(tNm).join(', ')} gesendet`:'Termin eingetragen',()=>{S.t=S.t.filter(x=>x!==t);tsel=null;save();render()})}
   else if(f.id==='tvs'){const t=S.t.find(x=>x.id===f.dataset.id);t.r[me]='neu';t.vs[me]={d:v.d,s:mOf(v.s)};rpc('termin_gegenvorschlag',{id:t.id,d:v.d,s:mOf(v.s)}).then(ok=>ok&&tAnswer(t.id,'neu'));tvo=null;render();toast(`Vorschlag an ${tNm(t.von)} gesendet`)}
   else if(f.id==='su1'||f.id==='padd')return; // eigener Handler, wartet auf den Server
-  else if(f.id==='edit'&&isL()){const p=P(f.dataset.id);p.name=v.name.trim()||p.name;p.stufe=v.stufe;if(p.fk)p.fk=v.fkp.zielE=v.zielE===''?null:Math.max(0,+v.zielE);save();render();toast(`${p.name} gespeichert`)}
+  else if(f.id==='edit'&&isL()){const p=P(f.dataset.id);p.name=v.name.trim()||p.name;p.stufe=v.stufe;if(p.fk)p.fk=v.fk;p.zielE=v.zielE===''?null:Math.max(0,+v.zielE);save();render();toast(`${p.name} gespeichert`)}
   else if(f.id==='verd'){const p=P(f.dataset.id),n=k=>Math.max(0,Math.round(+v[k]||0));p.verd=n('verd');p.folgeSoll=n('folgeSoll');p.folgeIst=n('folgeIst');save();render();toast(`Verdienstziel für ${first(p.name)} gespeichert`)}
 
   else if(f.id==='mplan'){const o={};for(const[k]of PFF())o[k]=Math.max(0,Math.round(+v[k]||0));((S.mplan=S.mplan||{})[wp]=S.mplan[wp]||{})[wm]=o;save();render();toast(`Monatsplan ${monName(wm)} gespeichert`)}
