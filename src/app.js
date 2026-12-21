@@ -234,7 +234,7 @@ function mindmap(){
     <div class="field"><label for="mmf-nt">Notiz</label><textarea id="mmf-nt" data-mmf="nt" placeholder="Was weißt du über die Person? Wann passt ein Anruf?" ${own?'':'disabled'}>${esc(sel.nt||'')}</textarea></div>
     <div class="seg" role="group" aria-label="Status">${Object.entries(MMS).map(([k,v])=>`<button type="button" class="chip ${sel.st===k?'on':''}" data-mmst="${esc(k)}" aria-pressed="${esc(sel.st===k)}" ${own&&!sel.pl?'':'disabled'}>${v}</button>`).join('')}</div>`}
     <div class="acts">${sel.cat!=='ide'?(sel.pl?`<span class="pill won">In der Pipeline</span><button type="button" class="btn" data-mmgo="${esc(sel.pl)}">Zum Lead</button>`:own?`<button type="button" class="btn pri" data-mmpipe="${esc(sel.id)}">In die Pipeline</button>`:''):''}${own?`<button type="button" class="btn" data-mmdel="${esc(sel.id)}">Löschen</button>`:''}<button type="button" class="btn" data-mmsel="${esc(sel.id)}">Schließen</button></div>
-    ${sel.cat!=='ide'&&!sel.pl&&own?'<p class="note" style="margin:0">Kurz fragen, ob ein Gespräch okay ist, dann ab in die Pipeline. Die Namensliste sehen nur du und deine Führungskraft.</p>':''}</section>`:'';
+    ${sel.cat!=='ide'&&!sel.pl&&own?'<p class="note" style="margin:0">Kurz fragen, ob ein Gespräch okay ist, dann ab in die Pipeline. Die Namensliste sehen du und die Führungskräfte über dir in der Struktur. Trag nur ein, was du brauchst, und lösch alte Einträge.</p>':''}</section>`:'';
   const ov=ps.length>1?`<section class="panel wide"><h2>Namenslisten deiner Crew</h2><div class="scroll"><table><thead><tr><th style="text-align:left">Partner</th><th>Namen</th><th>Noch anrufen</th><th>Angerufen</th><th>Termine</th><th>In der Pipeline</th></tr></thead><tbody>${ps.map(p=>{const l=(MM()[p.id]||[]).filter(c=>c.cat!=='ide'),c=k=>l.filter(x=>k==='pipe'?x.pl:x.st===k&&!x.pl).length;return `<tr><td style="text-align:left"><button type="button" class="lnk" data-mmfor="${esc(p.id)}">${esc(p.name)}</button></td><td>${l.length}</td><td class="${c('idee')?'':'free'}">${c('idee')}</td><td>${c('angerufen')}</td><td>${c('termin')}</td><td>${c('pipe')}</td></tr>`}).join('')}</tbody></table></div></section>`:'';
   return `<div class="head"><div><h1>Namensliste</h1><p class="sub">Wer fällt dir ein? Namen in die Kreise schreiben, anrufen, Status setzen und mit einem Klick als Lead in die Pipeline.</p></div></div>
   <div class="mmtop"><div class="mmleg">${own?`<button type="button" class="btn${mmEdit?' pri':''}" data-mmedit aria-pressed="${esc(mmEdit)}">${mmEdit?'Fertig':'Kreise anpassen'}</button>`:''}<span><i class="sd idee"></i>Idee</span><span><i class="sd angerufen"></i>Angerufen</span><span><i class="sd termin"></i>Termin</span><span><i class="sd pipe"></i>In der Pipeline</span></div>
@@ -577,7 +577,7 @@ function leads(){
   const x=psel&&ls.find(l=>l.id===psel),nx=x&&NXT[x.st];
   const det=x?`<section class="panel pdet"><div class="ch"><h2>${esc(lName(x))}</h2><span class="pill ${esc(pillC(x.st))}">${PSN[x.st]}</span></div>
     <p>${esc(x.anl)} · ${esc(LQ[x.q]||x.q)} · seit ${dShort(x.hist[0].d)}${x.pt?` · ${esc(P(x.pt)?.name||'')}`:''}</p>
-    ${x.anon?`<p class="note">Am ${dShort(x.anon)} an die DVAG übergeben. Kontaktdaten sind hier gelöscht, die Zahlen bleiben für den Report.</p>`
+    ${x.anon?`<p class="note">${x.anon===true?'Die Kontaktdaten wurden nach Ablauf der Frist automatisch gelöscht':`Am ${dShort(x.anon)} an die DVAG übergeben. Kontaktdaten sind hier gelöscht`}, die Zahlen bleiben für den Report.</p>`
     :`<p>${x.telOk&&x.tel?`<a href="tel:${esc(x.tel.replace(/\s/g,''))}">${esc(x.tel)}</a>`:'Telefon nicht erlaubt'} · <a href="mailto:${esc(x.mail)}">${esc(x.mail)}</a> · PLZ ${esc(x.plz)}</p>
     <p class="note">Einwilligung per E-Mail bestätigt am ${dShort(x.hist[0].d)} (Double-Opt-in)${x.telOk?', Telefon erlaubt':', nur E-Mail'}.</p>${x.nt?`<p class="note">${esc(x.nt)}</p>`:''}
     ${x.st==='termin'&&x.td?`<p><b>Termin:</b> ${dLbl(x.td)}, ${hm(x.ts)} Uhr</p>`:''}
@@ -1116,12 +1116,12 @@ function backup(){
   if(!S)return;clock();const f=`rocket-crew-sicherung-${TODAY}.json`;
   const u=URL.createObjectURL(new Blob([JSON.stringify({app:'Rocket Crew CRM',version:1,erstellt:TODAY,team:tid,mitglied:me,daten:S},null,2)],{type:'application/json'}));
   const a=document.createElement('a');a.href=u;a.download=f;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),1000); // sofort freigeben bricht den Download in manchen Browsern ab
-  ls(BK(),TODAY);if(cur==='cockpit'){render();focusMain()}toast(`Gesichert als ${f}. Leg die Datei an einem sicheren Ort ab.`);
+  ls(BK(),TODAY);if(cur==='cockpit'){render();focusMain()}toast(`Gesichert als ${f}. Leg die Datei an einem sicheren Ort ab. Bewahre die Datei sicher auf und lösche alte Sicherungen.`);
 }
 // Montags, wenn die letzte Sicherung fehlt oder älter als 6 Tage ist; Ausblenden gilt für den Tag
 function bakHint(){
   const last=ls(BK());if(new Date(TODAY+'T00:00Z').getUTCDay()!==1||ls(BKH())===TODAY||(last&&dDiff(last,TODAY)<=6))return '';
-  return `<section class="panel bak"><p>Montag ist Sicherungstag. Lade dir einmal deine Daten herunter.</p><div class="tact"><button type="button" class="btn pri" data-act="backup">Jetzt sichern</button><button type="button" class="btn ghost" data-act="bakhide">Ausblenden</button></div></section>`;
+  return `<section class="panel bak"><p>Montag ist Sicherungstag. Lade dir einmal deine Daten herunter. Bewahre die Datei sicher auf und lösche alte Sicherungen.</p><div class="tact"><button type="button" class="btn pri" data-act="backup">Jetzt sichern</button><button type="button" class="btn ghost" data-act="bakhide">Ausblenden</button></div></section>`;
 }
 document.addEventListener('click',e=>{const t=e.target.closest('[data-act="backup"],[data-act="bakhide"]');if(!t||!S)return;e.preventDefault();
   if(t.dataset.act==='backup')backup();else{ls(BKH(),TODAY);render();focusMain()}});
@@ -1424,7 +1424,7 @@ function clean(S){
     const hist=(Array.isArray(l.hist)?l.hist:[]).filter(h=>PSK.has(h?.st)&&okDay(h.d)).map(h=>({st:h.st,d:h.d}));
     const st=PSK.has(l.st)?l.st:'anfrage';if(!hist.length)hist.push({st,d:TODAY});
     return {...l,vn:str(l.vn),nn:str(l.nn),plz:str(l.plz),anl:str(l.anl),q:str(l.q),tel:str(l.tel),mail:str(l.mail),nt:str(l.nt),st,hist,
-      pt:idOr(l.pt),owner:idOr(l.owner),td:dayOr(l.td),ts:num(l.ts),nf:num(l.nf),ack:dayOr(l.ack),anon:dayOr(l.anon),telOk:!!l.telOk,no:notes(l.no)}});drop('Leads',n,S.l.length);
+      pt:idOr(l.pt),owner:idOr(l.owner),td:dayOr(l.td),ts:num(l.ts),nf:num(l.nf),ack:dayOr(l.ack),anon:l.anon===true?true:dayOr(l.anon),telOk:!!l.telOk,no:notes(l.no)}});drop('Leads',n,S.l.length);
   S.own=S.own.filter(o=>okId(o.id)&&okId(o.by)&&okDay(o.d)).map(o=>({id:o.id,by:o.by,t:str(o.t),d:o.d,done:!!o.done}));
   n=S.t.length;S.t=S.t.filter(t=>okId(t.id)&&okId(t.von)&&okDay(t.d)).map(t=>{
     const r={},vs={};for(const k in t.r||{})if(okId(k)&&RS[t.r[k]])r[k]=t.r[k];

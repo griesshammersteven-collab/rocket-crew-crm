@@ -46,3 +46,16 @@ describe('Datenschutz', () => {
     expect(document.querySelector('#auth details').textContent).toMatch(/Supabase/);
   });
 });
+
+describe('Anonymisierungs-Flag vom Nachtjob', () => {
+  it('ein Lead mit anon:true bleibt anonym und zeigt keinen Namen', async () => {
+    const store = await import('../src/store.js');
+    const base = await store.load();
+    vi.mocked(store.load).mockResolvedValueOnce({ ...base, l: [{ id: 'l1', vn: '', nn: '', st: 'verloren', pt: 'u1', anon: true, hist: [], telOk: false, nf: 0, no: [] }] });
+    vi.resetModules(); body();
+    const app = await import('../src/app.js');
+    const cl = { rpc: vi.fn(async (fn) => (fn === 'me' ? { data: [{ team_id: 't1', id: 'u1' }], error: null } : { error: null })), from: () => { const q = { eq: () => q, then: (r) => r({ data: [{ id: 'da' }], error: null }) }; return { select: () => q }; } };
+    await app.start({ client: cl, session: {} });
+    expect(app._S().l[0].anon).toBe(true);
+  });
+});

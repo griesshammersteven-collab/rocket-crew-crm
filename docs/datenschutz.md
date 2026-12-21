@@ -13,8 +13,11 @@ Betrieben und technisch betreut wird die App von [Betreiber]. Er verarbeitet die
 
 - Partner: Name und Karrierestufe, dazu deine Anmelde-E-Mail.
 - Zahlen: eingereichte Einheiten und Umsatz je Woche, Wochenplan und Ziele.
-- Termine: nur Datum, Uhrzeit und der Anlass. Keine Kundennamen, keine Gesundheitsdaten.
+- Termine: Datum, Uhrzeit und Anlass. Es gibt Freitextfelder, trag dort bitte keine Kundennamen und keine Gesundheitsdaten ein.
 - Leads: nur mit Einwilligung der Person. Sie werden spätestens 6 Monate nach Verlust oder bei Übergabe anonymisiert.
+- Namensliste: Namen, Telefonnummern und freie Notizen zu Personen aus deinem Umfeld, die du selbst einträgst. Sie sind für dich und für die Führungskräfte über dir in der Struktur sichtbar und werden nicht automatisch anonymisiert. Trag nur ein, was du brauchst, und lösch Einträge, die du nicht mehr brauchst.
+- Notiz zum Tag: Dein Freitext im Wochenplan ist technisch auch für die Führungskräfte über dir lesbar.
+- Daten sichern: Die Sicherungsdatei enthält alle Daten, die du siehst, auch Kontaktdaten von Leads. Sie liegt auf deinem Gerät außerhalb der automatischen Anonymisierung. Bewahre sie sicher auf und lösche alte Dateien.
 
 ## Wo liegen die Daten?
 
