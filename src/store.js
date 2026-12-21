@@ -36,7 +36,7 @@ export function toRows(S, { team_id: T, me, role }) {
     });
     const prefs = p.id === me && Object.fromEntries(PREF_KEYS.filter((k) => S[k] !== undefined).map((k) => [k, S[k]]));
     if (lead) { if (prefs) r.prefs = prefs; add('members', r, p.id); }
-    else add('members', { team_id: T, id: p.id, prefs }, p.id); // nur die eigenen Prefs, nie Stammdaten
+    else add('members', { team_id: T, id: p.id, name: r.name, mail: r.mail, verd: r.verd, folge_soll: r.folge_soll, folge_ist: r.folge_ist, prefs }, p.id); // nie fk, role, aktiv, stufe, ziel_e
   }
   if (lead) (S.st || []).forEach((s, i) => add('stufen', row({ id: s.id, ord: i, name: s.name ?? '', ziel: s.ziel, eur: s.eur, erf: s.erf, dif: s.dif ?? null }), s.id));
   for (const [t, src] of [['entries', S.e], ['plans', S.plan], ['reflections', S.refl], ['urlaub', S.urlaub]])
@@ -147,7 +147,7 @@ export function save() {
   const { upserts, deletes } = diff(snap, next);
   for (const [t, rows] of upserts) for (const r of rows) {
     // Partner dürfen nur die eigene Zeile ändern, und zwar per UPDATE: ein Upsert prüft NOT NULL auf der Insert-Zeile
-    if (t === 'members' && ctx.role !== 'leader') queue.set(rowKey(t, r), { t, upd: { prefs: r.prefs }, match: { team_id: r.team_id, id: r.id } });
+    if (t === 'members' && ctx.role !== 'leader') queue.set(rowKey(t, r), { t, upd: omit(r, 'team_id', 'id'), match: { team_id: r.team_id, id: r.id } });
     else if (t === 'teams') queue.set(rowKey(t, r), { t, upd: { settings: r.settings }, match: { id: r.id } }); // Upsert scheitert an teams.name NOT NULL
     else queue.set(rowKey(t, r), { t, up: r });
   }

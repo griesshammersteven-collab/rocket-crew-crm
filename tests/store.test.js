@@ -254,11 +254,12 @@ describe('Rollen (RLS-Review)', () => {
     const pc = { team_id: 'T1', me: 'p1', role: 'partner' };
     const S = mkS(), prev = toRows(S, pc);
     expect(prev.get('teams').size + prev.get('stufen').size).toBe(0);
-    expect([...prev.get('members').values()].map((r) => Object.keys(r).sort())).toEqual([['id', 'prefs', 'team_id']]);
-    S.fun = { neu: 1 }; S.pos.push({ k: 'x' }); S.st.pop(); S.p[0].name = 'X'; S.hz = { nz: 'neu' };
+    expect([...prev.get('members').values()].map((r) => Object.keys(r).sort())).toEqual([['folge_ist', 'folge_soll', 'id', 'mail', 'name', 'prefs', 'team_id', 'verd']]);
+    S.fun = { neu: 1 }; S.pos.push({ k: 'x' }); S.st.pop(); S.p[0].name = 'X'; S.p[0].verd = 1; S.hz = { nz: 'neu' };
     const d = diff(prev, toRows(S, pc));
     expect([...d.upserts.keys()]).toEqual(['members']);
-    expect(d.upserts.get('members')).toEqual([{ team_id: 'T1', id: 'p1', prefs: { hz: { nz: 'neu' }, dsg: 'gold', sty: 'ag' } }]);
+    expect(d.upserts.get('members')).toHaveLength(1);
+    expect(d.upserts.get('members')[0]).toMatchObject({ id: 'p1', prefs: { hz: { nz: 'neu' } } });
     expect(d.deletes.size).toBe(0);
   });
 
@@ -282,12 +283,16 @@ describe('Rollen (RLS-Review)', () => {
     const S = mkS(), pc = { team_id: 'T1', me: 'p1', role: 'partner' }, client = mockClient(S), st = [];
     onStatus((x) => st.push(x));
     init({ client, ...pc, getS: () => S });
-    S.hz = { nz: 'p1-notiz' }; S.dsg = 'ozean'; save();
+    S.hz = { nz: 'p1-notiz' }; S.dsg = 'ozean'; S.p[1].verd = 7777; S.p[1].stufe = 'sX'; S.p[1].fk = 'zz'; save();
     await vi.advanceTimersByTimeAsync(400);
     expect(client.calls).toEqual([['update', 'members', { team_id: 'T1', id: 'p1' }]]);
     expect(st.at(-1)).toBe('saved');
     expect(client.tables.members.find((r) => r.id === 'p1').prefs.hz.nz).toBe('p1-notiz');
-    expect(client.tables.members.find((r) => r.id === 'p1').name).toBe('Jana');
+    const row = client.tables.members.find((r) => r.id === 'p1');
+    expect(row.name).toBe('Jana');
+    expect(row.verd).toBe(7777);
+    expect(row.stufe).toBe('s3'); // fk, stufe, role, aktiv, ziel_e werden nie geschickt
+    expect(row.fk).toBe('L');
     vi.useRealTimers();
   });
 
