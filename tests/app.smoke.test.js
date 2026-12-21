@@ -16,14 +16,16 @@ const member = (o) => ({ name: 'Test Leitung', stufe: null, fk: null, role: 'lea
 const empty = (p) => ({ p, st: [], e: {}, plan: {}, mplan: {}, refl: {}, urlaub: {}, l: [], own: [], t: [], mm: {}, mmc: {}, tset: {} });
 const client = (id) => ({
   rpc: vi.fn(async (fn) => (fn === 'me' ? { data: [{ team_id: 't1', id }], error: null } : { error: null })),
-  from: () => ({ select: async () => ({ data: [], error: null }) }),
+  from: () => { const q = { eq: () => q, then: (r) => r({ data: [{ id: 'da' }], error: null }) }; return { select: () => q }; },
 });
 
+let cl;
 async function boot(id) {
   vi.resetModules();
   document.documentElement.innerHTML = html.replace(/^[\s\S]*?<html[^>]*>/, '').replace(/<\/html>[\s\S]*$/, '');
   const app = await import('../src/app.js');
-  await app.start({ client: client(id), session: {} });
+  cl = client(id);
+  await app.start({ client: cl, session: {} });
   return app;
 }
 const DEMO = /Jana|Thomas|Marco/;
