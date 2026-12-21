@@ -47,6 +47,7 @@ function mockClient(S0) {
       upsert: async (rows, { onConflict }) => {
         guard(); calls.push(['upsert', t, rows.length]);
         if (denied()) return denied();
+        if (t === 'members' && rows.some((r) => !('name' in r))) return { data: null, error: { code: '23502', message: 'null value in column "name" violates not-null constraint' }, status: 400, statusText: 'Bad Request' };
         const cols = onConflict.split(','), union = [...new Set(rows.flatMap(Object.keys))];
         for (const r of rows) {
           const full = Object.fromEntries(union.map((k) => [k, r[k] ?? null])); // wie supabase-js: fehlende Spalten der Charge -> NULL
@@ -56,6 +57,14 @@ function mockClient(S0) {
         }
         return { error: null };
       },
+      update: (v) => ({
+        match: async (m) => {
+          guard(); calls.push(['update', t, m]);
+          if (denied()) return denied();
+          for (const x of tables[t]) if (Object.entries(m).every(([k, val]) => x[k] === val)) Object.assign(x, JSON.parse(JSON.stringify(v)));
+          return { data: null, error: null, status: 204 };
+        },
+      }),
       delete: () => ({
         match: async (m) => {
           guard(); calls.push(['delete', t, m]);
@@ -265,5 +274,19 @@ describe('Rollen (RLS-Review)', () => {
     expect(toRows(S, ctx).get('members').get('members|T1|p1').role).toBe('leader');
     S.p.push({ id: 'n', name: 'Neu', stufe: 's0', fk: 'L' });
     expect(toRows(S, ctx).get('members').get('members|T1|n').role).toBe('partner');
+  });
+
+  it('Partner schreibt eigene prefs per UPDATE (Upsert mit Teilspalten würde 23502 liefern)', async () => {
+    vi.useFakeTimers();
+    const S = mkS(), pc = { team_id: 'T1', me: 'p1', role: 'partner' }, client = mockClient(S), st = [];
+    onStatus((x) => st.push(x));
+    init({ client, ...pc, getS: () => S });
+    S.hz = { nz: 'p1-notiz' }; S.dsg = 'ozean'; save();
+    await vi.advanceTimersByTimeAsync(400);
+    expect(client.calls).toEqual([['update', 'members', { team_id: 'T1', id: 'p1' }]]);
+    expect(st.at(-1)).toBe('saved');
+    expect(client.tables.members.find((r) => r.id === 'p1').prefs.hz.nz).toBe('p1-notiz');
+    expect(client.tables.members.find((r) => r.id === 'p1').name).toBe('Jana');
+    vi.useRealTimers();
   });
 });

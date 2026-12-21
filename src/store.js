@@ -145,7 +145,11 @@ export function init({ client, team_id, me, role, getS }) {
 export function save() {
   const next = toRows(ctx.getS(), ctx);
   const { upserts, deletes } = diff(snap, next);
-  for (const [t, rows] of upserts) for (const r of rows) queue.set(rowKey(t, r), { t, up: r });
+  for (const [t, rows] of upserts) for (const r of rows) {
+    // Partner dürfen nur die eigene Zeile ändern, und zwar per UPDATE: ein Upsert prüft NOT NULL auf der Insert-Zeile
+    if (t === 'members' && ctx.role !== 'leader') queue.set(rowKey(t, r), { t, upd: { prefs: r.prefs }, match: { team_id: r.team_id, id: r.id } });
+    else queue.set(rowKey(t, r), { t, up: r });
+  }
   for (const [t, keys] of deletes) for (const k of keys) {
     const old = snap.get(t).get(k);
     queue.set(rowKey(t, old), { t, del: Object.fromEntries(PK[t].map((c) => [c, old[c]])) });
@@ -197,6 +201,8 @@ export function flush() {
         const sig = Object.keys(it[1].up).sort().join();
         groups.set(sig, [...(groups.get(sig) || []), it]);
       }
+      for (const it of ops) if (it[1].t === t && it[1].upd)
+        if (!(await run([it], ([[, o]]) => client.from(t).update(o.upd).match(o.match)))) return emit('offline'); // 0 Zeilen = ok
       for (const items of groups.values())
         if (!(await run(items, (g) => client.from(t).upsert(g.map(([, o]) => o.up), { onConflict: PK[t].join(',') })))) return emit('offline');
     }
