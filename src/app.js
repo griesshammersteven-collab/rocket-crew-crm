@@ -4,6 +4,7 @@ import { dIso, monthKey, weekOf, kw, weeksOf, NOW as nowW, TODAY as todayIso } f
 import * as C from './calc.js';
 import { load, init, save as storeSave, flush, onStatus, lastError } from './store.js';
 import { downloadIcs } from './ics.js';
+import { memberAdmin, pwAdd, pwBox, clearPw } from './auth.js';
 // Pilot: Anfragesystem, Kampagnen, Report, Call the Client und alle KI-Knöpfe sind aus
 export const PILOT = true;
 const LSK='rc-crm'; // localStorage nur für Stil und Design als Rückfall, bevor die Daten geladen sind
@@ -66,6 +67,8 @@ let cmode='woche',cm=monthKey(NOW);
 let wstep=null,gsp=null;
 let S=null,me=null,ready=false,wk=NOW-1,sel=null,wp=null,ww=NOW,draft=null,pmode='woche',wm=MON[1][0];
 let tw=NOW,tsel=null,tvo=null;
+// Einrichtung: setup läuft, bis der Leader auf Fertig tippt; tid/tname = Team; padd/ask = Formular und Bestätigung auf der Crew-Seite
+let setup=null,tid=null,tname='',padd=false,ask=null;
 // Speichern geht an die Speicherschicht (entprellt, nur Unterschiede); vor dem Laden passiert nichts
 const save=()=>{if(ready)storeSave()};
 let UPL=[]; // Führungskraft-Kette aus members_public: Namen der Upline außerhalb des eigenen Baums
@@ -306,15 +309,35 @@ function detail(p){
   return `<h2>${esc(p.name)}</h2>
   <dl class="facts"><div><dt>Stufe</dt><dd>${esc(stufe(p.stufe).name)}</dd></div><div><dt>Führungskraft</dt><dd>${fk?esc(fk.name):'Gruppenleitung'}</dd></div><div><dt>Dabei seit</dt><dd>${esc(p.seit??'·')}</dd></div><div><dt>Ziel pro Woche</dt><dd>${zielE(p)} Einheiten</dd></div></dl>
   ${(()=>{const w=E(p.id,NOW)?NOW:NOW-1,{pl,ist,pct}=pviOf(p.id,w);return `<div class="pvi"><span class="big ${pct>=100?'pos':''}">${pct==null?'·':pct+'&nbsp;%'}</span><span>Plan gegen Ist in ${kw(w)}<br><small class="mut">${ist?ist.ei||0:'·'} von ${pl?.ei??'·'} geplanten Einheiten</small></span><button type="button" class="btn" data-pvi="${esc(p.id)}" data-pviw="${esc(w)}">Wochenplan ansehen</button>${p.id!==me?`<button type="button" class="btn pri" data-gsp="${esc(p.id)}">Planungsgespräch</button>`:''}</div>`})()}
+  ${can&&p.id!==me?mgmt(p):''}
   ${can?`<form id="edit" class="form" data-id="${esc(p.id)}">
     <div class="field"><label for="e-name">Name</label><input id="e-name" name="name" required value="${esc(p.name)}"></div>
     <div class="field"><label for="e-st">Karrierestufe</label><select id="e-st" name="stufe">${opts(S.st.map(s=>[s.id,s.name]),p.stufe)}</select></div>
     ${p.fk?`<div class="field"><label for="e-fk">Führungskraft</label><select id="e-fk" name="fk">${opts(fkOpts,p.fk)}</select></div>`:''}
     <div class="field"><label for="e-z">Eigenes Wochenziel (Einheiten)</label><input id="e-z" name="zielE" type="number" min="0" inputmode="numeric" placeholder="Stufe: ${esc(stufe(p.stufe).ziel)}" value="${esc(p.zielE??'')}"></div>
-    ${p.fk?`<label class="check"><input type="checkbox" name="aktiv" ${p.aktiv?'checked':''}> Aktiv</label>`:''}
     <div><button class="btn pri">Speichern</button></div></form><hr>`:''}
   ${verdBox(p)}
   <h2>Letzte Wochen</h2><div class="scroll"><table><thead><tr><th>Woche</th>${FF().map(([k,t])=>`<th>${esc(SHORT[k]||t)}</th>`).join('')}</tr></thead><tbody>${hist}</tbody></table></div>`;
+}
+// Zugang des Partners über member-admin, jede Aktion erst nach Bestätigung im Panel
+const ASK={reset:[p=>`Neues Startpasswort für ${esc(p.name)} erstellen? Das bisherige Passwort gilt dann nicht mehr.`,'Neues Passwort erstellen'],
+  deactivate:[p=>`${esc(p.name)} deaktivieren? Die Anmeldung ist dann gesperrt, die Einträge bleiben erhalten.`,'Deaktivieren'],
+  activate:[p=>`${esc(p.name)} wieder aktivieren? Die Anmeldung geht dann wieder.`,'Aktivieren']};
+function mgmt(p){
+  if(ask?.id===p.id)return `<div class="ask" role="group" aria-label="Bestätigen"><p>${ASK[ask.a][0](p)}</p><div class="tact"><button type="button" class="btn pri" data-mok>${ASK[ask.a][1]}</button><button type="button" class="btn" data-mno>Abbrechen</button></div></div>`;
+  return `<div class="tact mgmt"><button type="button" class="btn" data-mask="reset" data-id="${esc(p.id)}">Neues Startpasswort</button><button type="button" class="btn ghost" data-mask="${p.aktiv?'deactivate':'activate'}" data-id="${esc(p.id)}">${p.aktiv?'Deaktivieren':'Aktivieren'}</button></div>`;
+}
+// Partner anlegen: in der Einrichtung (Schritt 3) und auf der Crew-Seite
+function pForm(){
+  if(!S.st.length)return '<p class="note">Leg zuerst unter Stufen und Provisionen eine Karrierestufe an.</p>';
+  return `<form id="padd" class="form">
+    <div class="field"><label for="pa-n">Name</label><input id="pa-n" name="name" required maxlength="100" autocomplete="off"></div>
+    <div class="field"><label for="pa-m">E-Mail</label><input id="pa-m" name="email" type="email" required autocomplete="off" spellcheck="false"></div>
+    <div class="field"><label for="pa-s">Karrierestufe</label><select id="pa-s" name="stufe">${opts(S.st.map(s=>[s.id,s.name]),S.st[0].id)}</select></div>
+    <div class="field"><label for="pa-f">Führungskraft</label><select id="pa-f" name="fk">${opts(S.p.filter(x=>x.aktiv).map(x=>[x.id,x.name]),me)}</select></div>
+    <p class="note neg span" id="pa-err" role="alert"></p>
+    <div><button class="btn pri">Partner anlegen</button></div></form>
+  <p class="note">Du bekommst ein Startpasswort, das du persönlich weitergibst. Beim ersten Login legt der Partner sein eigenes fest.</p>`;
 }
 function verdBox(p){
   const v=verdienst(p),s=stufe(p.stufe),can=isL()||p.id===me;
@@ -332,9 +355,9 @@ function struktur(){
   const all=desc(me);if(!all.some(p=>p.id===sel))sel=me;
   const node=p=>`<li><button class="node ${p.id===sel?'on':''} ${p.aktiv?'':'off'}" data-sel="${esc(p.id)}"><b>${esc(p.name)}</b><span class="num">${E(p.id,wk)?.ei??'·'}</span><small>${esc(stufe(p.stufe).name)}${kids(p.id).length?`, Team ${desc(p.id).length-1}`:''}${p.aktiv?'':', inaktiv'}</small></button>${kids(p.id).length?`<ul>${kids(p.id).map(node).join('')}</ul>`:''}</li>`;
   return `<div class="head"><div><h1>Struktur und Karrierestufen</h1><p class="sub">${all.length} ${all.length===1?'Person':'Personen'}; Zahl rechts: eingereichte Einheiten in ${kw(wk)}</p></div>${wkOnly()}</div>
+  ${isL()&&pwBox()?`<section class="panel pwp">${pwBox()}</section>`:''}
   <div class="cols2"><section class="panel"><ul class="tree">${node(P(me))}</ul>
-  ${isL()?`<hr><h2>Partner anlegen</h2>${all.length<2?'<p class="note">Noch keine Partner in deiner Struktur. Leg deinen ersten Partner an.</p>':''}<p><button type="button" class="btn pri" data-act="padd">Partner anlegen</button></p>
-    <p class="note">Der Partner bekommt eine Einladungs-Mail und legt sein Passwort selbst fest.</p>`:''}
+  ${isL()?`<hr><h2>Partner anlegen</h2>${all.length<2?'<p class="note">Noch keine Partner in deiner Struktur. Leg deinen ersten Partner an.</p>':''}${padd?pForm():'<p><button type="button" class="btn pri" data-act="padd" aria-expanded="false">Partner anlegen</button></p>'}`:''}
   </section><section class="panel">${detail(P(sel))}</section></div>`;
 }
 function yearCal(){
@@ -794,7 +817,7 @@ document.addEventListener('click',e=>{
   else if(d.act==='wfirst'){const i=$('#wpn input');i?.scrollIntoView({block:'center'});i?.focus()}
   else if(d.act==='mfirst'){const i=$('#mplan #f-ei');i?.scrollIntoView({block:'center'});i?.focus()}
   else if(d.act==='mmfirst'){const i=$('.mmadd input');i?.scrollIntoView({block:'center'});i?.focus()}
-  else if(d.act==='padd'){toast('Partner anlegen kommt mit dem Login.')} // Task 7: member-admin anbinden
+  else if(d.act==='padd'){padd=true;render();$('#pa-n')?.focus()}
 });
 document.addEventListener('change',e=>{
   const t=e.target,d=t.dataset;
@@ -827,10 +850,12 @@ document.addEventListener('input',e=>{
 });
 
 function stufen(){
-  const used=id=>S.p.filter(p=>p.stufe===id).length;
   if(!isL())return `<div class="head"><h1>Karrierestufen</h1></div><section class="panel"><ul class="miss ro">${S.st.map(s=>`<li><span>${esc(s.name)}</span><small style="color:var(--mute)">Ziel ${s.ziel} Einheiten/Woche, ${euro(s.eur||0)} Grund- + ${euro(s.erf||0)} Erfolgsprovision pro Einheit</small></li>`).join('')}</ul><p class="note">${S.st.length?'':'Noch keine Stufen angelegt. '}Stufen und Ziele legt die Gruppenleitung fest.</p></section>`;
-  return `<div class="head"><div><h1>Karrierestufen und Wochenziele</h1><p class="sub">Lege die Stufen deiner Struktur an und trag die echten Sätze ein.</p></div></div>
-  ${S.st.length?'':empty('Noch keine Karrierestufen. Leg die erste Stufe an.','<button type="button" class="btn pri" data-act="addst">Erste Stufe anlegen</button>')}
+  return `<div class="head"><div><h1>Karrierestufen und Wochenziele</h1><p class="sub">Lege die Stufen deiner Struktur an und trag die echten Sätze ein.</p></div></div>${stEd()}`;
+}
+function stEd(){
+  const used=id=>S.p.filter(p=>p.stufe===id).length;
+  return `${S.st.length?'':empty('Noch keine Karrierestufen. Leg die erste Stufe an.','<button type="button" class="btn pri" data-act="addst">Erste Stufe anlegen</button>')}
   <section class="panel">${S.st.map((s,i)=>`<div class="srow"><span class="ord">${i+1}</span><input aria-label="Name Stufe ${esc(i+1)}" data-sn="${esc(i)}" value="${esc(s.name)}"><label class="mini">Ziel Einh./Woche<input type="number" min="0" inputmode="numeric" data-sz="${esc(i)}" value="${esc(s.ziel)}"></label><label class="mini">Grundprov. €/Einheit<input type="number" min="0" step="0.5" inputmode="decimal" data-se="${esc(i)}" value="${esc(s.eur??0)}"></label><label class="mini">Erfolgsprov. €/Einheit<input type="number" min="0" step="0.5" inputmode="decimal" data-sf="${esc(i)}" value="${esc(s.erf??0)}"></label><label class="mini">Differenz-Satz €/Einheit<input type="number" min="0" step="0.5" inputmode="decimal" data-sd="${esc(i)}" value="${esc(s.dif??'')}" placeholder="auto ${rate(s).toLocaleString('de-DE')}"></label><button type="button" class="ico" data-mv="${esc(i)},-1" aria-label="Nach oben" ${i?'':'disabled'}>↑</button><button type="button" class="ico" data-mv="${esc(i)},1" aria-label="Nach unten" ${i<S.st.length-1?'':'disabled'}>↓</button><button type="button" class="btn ghost" data-rm="${esc(i)}" ${used(s.id)?'disabled title="Wird noch verwendet"':''}>${used(s.id)?`${used(s.id)} in dieser Stufe`:'Entfernen'}</button></div>`).join('')}
   <p style="margin-top:16px"><button type="button" class="btn" data-act="addst">Stufe hinzufügen</button></p>
   <p class="note"><b>Differenz-Satz €/Einheit:</b> der Satz je Stufe, mit dem die Differenzprovision gerechnet wird. Leer heißt Grund- plus Erfolgsprovision (grau). Die Kette: Jede Führungskraft bekommt auf die Einheiten eines Partners ihren Satz minus den höchsten Satz zwischen ihr und dem Partner. Beispiel: Gruppenleitung 17 €, darunter Führungskraft 11 €, darunter Partner 6 €. Auf die Einheiten des Partners bekommt die Führungskraft 5 € und die Gruppenleitung 6 €. Die Differenz fließt ins Verdienstziel ein, aufgeschlüsselt je Partner.</p>
@@ -1066,7 +1091,23 @@ function coach(){
   return `${head}<div class="cols"><section class="panel">${res}${body}<div class="tact" style="margin-top:16px">${cc.demo?'':`<button type="button" class="btn pri" data-cc="again">Nochmal, gleiche Figur</button>`}<button type="button" class="btn" data-cc="new">${cc.demo?'Zur Auswahl':'Andere Figur'}</button></div></section>
   <aside><section class="panel"><h2>Gesprächsverlauf</h2><div class="cclog">${bubs}</div></section></aside></div>`;
 }
-const R={cockpit,termine,struktur,woche,leads:H(leads),mindmap:H(mindmap),stufen,rechner,umsatz,...(PILOT?{}:{coach,kampagnen:H(kampagnen),anfragen:H(anfragen),report:H(report)})};
+// Vorbelegung der Karrierestufen aus der Demo; Sätze trägt der Gruppenleiter selbst ein
+const STUFEN0=()=>[['VM03',30],['Vermögensberater Assistent',45],['Agenturleiter',60],['Geschäftsstellenleiter',90],['Regionalgeschäftsstellenleiter',120],['Regionaldirektion 1',150],['Regionaldirektion 2',180],['Direktionsleiter',220]].map(([name,ziel],i)=>({id:'s'+i,name,ziel,eur:Math.round(2+i*12/7),erf:1+i}));
+function einrichtung(){
+  const n=setup.step,p=P(me),st=S.st.length?S.st:STUFEN0();
+  const bar=`<ol class="sust">${['Team','Stufen','Partner'].map((t,i)=>`<li class="${i+1===n?'on':i+1<n?'ok':''}"${i+1===n?' aria-current="step"':''}><span class="num">${i+1}</span>${t}</li>`).join('')}</ol>`;
+  const head=`<div class="head"><div><h1>Dein Team einrichten</h1><p class="sub">Schritt ${n} von 3. Alles lässt sich später unter Crew und Stufen ändern.</p></div></div>${bar}`;
+  if(n===1)return head+`<section class="panel"><form id="su1" class="form">
+    <div class="field"><label for="su-t">Teamname</label><input id="su-t" name="team" required maxlength="80" value="${esc(tname)}"></div>
+    <div class="field"><label for="su-n">Dein Name</label><input id="su-n" name="name" required maxlength="100" autocomplete="name" value="${esc(p.name)}"></div>
+    <div class="field"><label for="su-s">Deine Karrierestufe</label><select id="su-s" name="stufe">${opts(st.map(s=>[s.id,s.name]),p.stufe)}</select></div>
+    <p class="note neg span" id="su-err" role="alert"></p>
+    <div><button class="btn pri">Weiter</button></div></form></section>`;
+  const nav=(back,next,nt)=>`<div class="tact sunav"><button type="button" class="btn" data-su="${back}">Zurück</button><button type="button" class="btn pri" data-su="${next}">${nt}</button></div>`;
+  if(n===2)return head+`<p class="note" style="margin:0 0 12px">Vorbelegt sind die üblichen Karrierestufen. Trag die echten Sätze ein, auch den Differenz-Satz je Stufe.</p>${stEd()}${nav(1,3,'Weiter')}`;
+  return head+`<div class="cols2"><section class="panel"><h2>Partner anlegen</h2>${pForm()}</section><section class="panel">${pwBox()||'<p class="note" style="margin:0">Hier stehen gleich die Startpasswörter der Partner, die du anlegst.</p>'}</section></div>${nav(2,'done','Fertig')}`;
+}
+const R={einrichtung,cockpit,termine,struktur,woche,leads:H(leads),mindmap:H(mindmap),stufen,rechner,umsatz,...(PILOT?{}:{coach,kampagnen:H(kampagnen),anfragen:H(anfragen),report:H(report)})};
 const ro=new ResizeObserver(()=>drawTrend());
 // Route als Variable statt nur im URL-Hash: im eingebetteten Artifact kommt hashchange verzögert oder gar nicht.
 let cur=R[location.hash.slice(1)]?location.hash.slice(1):'cockpit';
@@ -1091,7 +1132,8 @@ function enter(r){
 function render(){
   if(!S)return; // vor dem Laden gibt es nichts zu zeigen
   if(gsp&&!['woche','umsatz'].includes(cur)){cur='woche';history.replaceState(null,'','#woche')}document.body.classList.toggle('gsp',!!gsp);
-  const r=R[cur]?cur:'cockpit';
+  const r=R[cur]&&(cur!=='einrichtung'||(setup&&isL()))?cur:'cockpit';
+  if(lastR&&r!==lastR){clearPw();padd=false;ask=null} // Startpasswörter nur, solange die Ansicht offen ist
   ro.disconnect();
   $('#app').innerHTML=R[r]();
   if(r!==lastR)enter(r);
@@ -1288,7 +1330,8 @@ document.addEventListener('submit',e=>{
     const t={id:uid(),von:me,an,art:v.art,titel:v.art,d:v.d,s:mOf(v.s),min:+v.min,ort:v.ort,notiz:v.notiz.trim(),r:{[me]:'ja',...Object.fromEntries(an.map(a=>[a,'offen']))},vs:{}};
     S.t.push(t);tw=isoW(t.d);tsel=t.id;save();afterSaved(t.id,()=>tAnswer(t.id,'ja'));render();toast(an.length?`Anfrage an ${an.map(tNm).join(', ')} gesendet`:'Termin eingetragen',()=>{S.t=S.t.filter(x=>x!==t);tsel=null;save();render()})}
   else if(f.id==='tvs'){const t=S.t.find(x=>x.id===f.dataset.id);t.r[me]='neu';t.vs[me]={d:v.d,s:mOf(v.s)};rpc('termin_gegenvorschlag',{id:t.id,d:v.d,s:mOf(v.s)}).then(ok=>ok&&tAnswer(t.id,'neu'));tvo=null;render();toast(`Vorschlag an ${tNm(t.von)} gesendet`)}
-  else if(f.id==='edit'&&isL()){const p=P(f.dataset.id);p.name=v.name.trim()||p.name;p.stufe=v.stufe;if(p.fk){p.fk=v.fk;p.aktiv=!!v.aktiv}p.zielE=v.zielE===''?null:Math.max(0,+v.zielE);save();render();toast(`${p.name} gespeichert`)}
+  else if(f.id==='su1'||f.id==='padd')return; // eigener Handler, wartet auf den Server
+  else if(f.id==='edit'&&isL()){const p=P(f.dataset.id);p.name=v.name.trim()||p.name;p.stufe=v.stufe;if(p.fk)p.fk=v.fkp.zielE=v.zielE===''?null:Math.max(0,+v.zielE);save();render();toast(`${p.name} gespeichert`)}
   else if(f.id==='verd'){const p=P(f.dataset.id),n=k=>Math.max(0,Math.round(+v[k]||0));p.verd=n('verd');p.folgeSoll=n('folgeSoll');p.folgeIst=n('folgeIst');save();render();toast(`Verdienstziel für ${first(p.name)} gespeichert`)}
 
   else if(f.id==='mplan'){const o={};for(const[k]of PFF())o[k]=Math.max(0,Math.round(+v[k]||0));((S.mplan=S.mplan||{})[wp]=S.mplan[wp]||{})[wm]=o;save();render();toast(`Monatsplan ${monName(wm)} gespeichert`)}
@@ -1403,15 +1446,41 @@ addEventListener('online',()=>{if(ready)flush()});
 addEventListener('beforeunload',()=>{if(ready)flush()});
 document.addEventListener('visibilitychange',()=>{if(!ready)return;if(document.visibilityState==='hidden')return flush();const d=TODAY;clock();if(d!==TODAY)render()});
 
-// Vertrag für Task 7: Login liefert client und session, hier wird geladen und gezeichnet
+// Partner-Verwaltung und Einrichtung: Server zuerst (member-admin), danach S neu laden, damit neue Zeilen sicher drin sind
+async function reload(){const s=sel;await flush();await start({client});if(s&&P(s)){sel=s;render()}}
+document.addEventListener('submit',async e=>{const f=e.target;if((f.id!=='su1'&&f.id!=='padd')||!S||!isL())return;e.preventDefault();
+  const v=Object.fromEntries(new FormData(f)),b=f.querySelector('.pri'),err=t=>{const x=f.querySelector('[role="alert"]');if(x)x.textContent=t};
+  b.disabled=true;err('');
+  try{
+    if(f.id==='su1'){const team=v.team.trim(),name=v.name.trim();if(!team||!name)throw new Error('Bitte Teamname und deinen Namen eintragen.');
+      const {error}=await client.from('teams').update({name:team}).match({id:tid}); // den Teamnamen schreibt die Speicherschicht nie
+      if(error)throw new Error('Teamname konnte nicht gespeichert werden. Bitte nochmal.');
+      tname=team;if(!S.st.length)S.st=STUFEN0();const p=P(me);p.name=name;p.stufe=v.stufe;save();setup.step=2;render();scrollTo(0,0)}
+    else{const name=v.name.trim(),r=await memberAdmin(client,{action:'create',name,email:v.email.trim(),stufe:v.stufe,fk:v.fk});
+      pwAdd(name,r.start_password);await reload();toast(`${name} angelegt`);$('#pa-n')?.focus()}
+  }catch(x){err(x.message||'Hat nicht geklappt. Bitte nochmal.');b.disabled=false}
+});
+document.addEventListener('click',async e=>{const b=e.target.closest('[data-mask],[data-mok],[data-mno],[data-su]');if(!b||!S||!isL())return;
+  if(b.dataset.su){const v=b.dataset.su;clearPw();if(v==='done'){setup=null;go('struktur')}else{setup.step=+v;render()}scrollTo(0,0);return}
+  if(b.dataset.mask){ask={a:b.dataset.mask,id:b.dataset.id};render();$('[data-mok]')?.focus();return}
+  if('mno' in b.dataset){const id=ask?.id;ask=null;render();$(`[data-mask][data-id="${id}"]`)?.focus();return}
+  if(!ask)return;const {a,id}=ask,p=P(id);b.disabled=true;
+  try{const r=await memberAdmin(client,{action:a,member_id:id});ask=null;
+    if(a==='reset'){pwAdd(p.name,r.start_password);render();toast(`Neues Startpasswort für ${first(p.name)}`)}
+    else{await reload();toast(a==='deactivate'?`${p.name} deaktiviert`:`${p.name} wieder aktiv`)}}
+  catch(x){ask=null;render();toast(x.message)}
+});
+
+// Vertrag mit auth.js: Login liefert client und session, hier wird geladen und gezeichnet. Ohne aktives Mitglied: Fehler mit code 'inaktiv'.
 export async function start({client:c,session}){
   client=c;
   const {data,error}=await c.rpc('me');if(error)throw error;
   const row=Array.isArray(data)?data[0]:data;
-  if(!row?.id)throw new Error('Für dieses Konto gibt es kein aktives Mitglied.');
+  if(!row?.id)throw Object.assign(new Error('Für dieses Konto gibt es kein aktives Mitglied.'),{code:'inaktiv'});
   const loaded=await load(c,{team_id:row.team_id,me:row.id});
   const up=await c.from('members_public').select('id,name'); // Namen der Führungskraft-Kette für Termine
-  S=loaded;clean(S);me=row.id;UPL=(up.data||[]).filter(u=>okId(u.id)).map(u=>({id:u.id,name:str(u.name)}));
+  if(row.id!==me){setup=null;clearPw()} // anderer Nutzer: nichts vom vorigen übernehmen
+  S=loaded;clean(S);me=row.id;tid=row.team_id;UPL=(up.data||[]).filter(u=>okId(u.id)).map(u=>({id:u.id,name:str(u.name)}));
   const mrow=P(me);if(!mrow)throw new Error('Eigene Mitgliederzeile fehlt.');
   // Standardwerte vor dem Schnappschuss: werden erst geschrieben, wenn jemand sie ändert
   S.pos||=POS0.map(x=>({...x}));S.rc||=[{...RC0}];S.t.forEach(tNorm);FUN();wgList();
@@ -1421,6 +1490,9 @@ export async function start({client:c,session}){
   clock();wk=NOW-1;ww=NOW;tw=NOW;cm=monthKey(NOW);wm=MON[1][0];sel=wp=mmFor=psel=tsel=tvo=gsp=null;
   init({client:c,team_id:row.team_id,me:row.id,role:isRoot(mrow)?'leader':'partner',getS:()=>S}); // leader nur Wurzel-Leitung
   ready=true;
+  // Wurzel-Leader allein im Team: Einrichtung. Bleibt offen, auch wenn in Schritt 3 Partner dazukommen.
+  if(isRoot(mrow)&&S.p.length===1&&!setup){setup={step:1};cur='einrichtung';try{history.replaceState(null,'','#einrichtung')}catch(e){}
+    try{const t=await c.from('teams').select('name').eq('id',tid);tname=str(t.data?.[0]?.name)}catch(e){tname=''}}
   onStatus(showStatus);showStatus('saved');
   render();
 }
