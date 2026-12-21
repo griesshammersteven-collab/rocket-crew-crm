@@ -11,8 +11,10 @@ let client, start, active = null, expired = false, out = false;
 const PW = [];
 export const pwAdd = (name, pw) => { PW.push({ name, pw }); };
 export const clearPw = () => { PW.length = 0; };
-export const pwBox = () => PW.length ? `<h2>Startpasswörter</h2><p class="note" style="margin-top:0">Gib jedem sein Passwort persönlich. Es wird nur jetzt angezeigt.</p>
-  <ul class="miss pwl">${PW.map((x) => `<li><span>${esc(x.name)}</span><code>${esc(x.pw)}</code></li>`).join('')}</ul>` : '';
+export const PWHINT = 'Erst notieren: Die Passwörter verschwinden, sobald du die Seite verlässt.';
+// hint = Warnung direkt beim Passwort-Block (Crew-Seite); in der Einrichtung steht sie neben Zurück und Fertig
+export const pwBox = (hint) => PW.length ? `<h2>Startpasswörter</h2><p class="note" style="margin-top:0">Gib jedem sein Passwort persönlich. Es wird nur jetzt angezeigt.</p>
+  <ul class="miss pwl">${PW.map((x) => `<li><span>${esc(x.name)}</span><code>${esc(x.pw)}</code></li>`).join('')}</ul>${hint ? `<p class="note pwh">${PWHINT}</p>` : ''}` : '';
 
 // Edge Function member-admin; wirft mit der deutschen Meldung des Servers
 export async function memberAdmin(c, body) {
@@ -48,7 +50,7 @@ function login(note) {
     <div class="field"><label for="a-mail">E-Mail</label><input id="a-mail" name="email" type="email" autocomplete="username" required></div>
     <div class="field"><label for="a-pw">Passwort</label><input id="a-pw" name="password" type="password" autocomplete="current-password" required></div>
     <p class="note neg" id="a-err" role="alert"></p>
-    <div class="tact"><button class="btn pri">Anmelden</button><button type="button" class="btn ghost" data-auth="forgot" aria-controls="a-forgot">Passwort vergessen</button></div>
+    <div class="tact"><button class="btn pri">Anmelden</button><button type="button" class="btn ghost" data-auth="forgot" aria-controls="a-forgot" aria-expanded="false">Passwort vergessen</button></div>
     <p class="note" id="a-forgot" hidden>Frag deinen Gruppenleiter nach einem neuen Startpasswort.</p>
   </form>`);
 }
@@ -99,7 +101,8 @@ export const env = { reload: () => location.reload() };
 async function logout() {
   out = true;
   if (active) await flush().catch(() => {});
-  await client.auth.signOut().catch(() => {});
+  // local: Sitzung im Browser sofort weg, auch offline; das Widerrufen am Server versucht auth-js trotzdem
+  await client.auth.signOut({ scope: 'local' }).catch(() => {});
   clearPw();
   const a = $('#app'); if (a) a.innerHTML = '';
   env.reload();

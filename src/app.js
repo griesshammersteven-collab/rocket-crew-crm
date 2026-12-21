@@ -4,7 +4,7 @@ import { dIso, monthKey, weekOf, kw, weeksOf, NOW as nowW, TODAY as todayIso } f
 import * as C from './calc.js';
 import { load, init, save as storeSave, flush, onStatus, lastError } from './store.js';
 import { downloadIcs } from './ics.js';
-import { memberAdmin, pwAdd, pwBox, clearPw } from './auth.js';
+import { memberAdmin, pwAdd, pwBox, clearPw, PWHINT } from './auth.js';
 // Pilot: Anfragesystem, Kampagnen, Report, Call the Client und alle KI-Knöpfe sind aus
 export const PILOT = true;
 const LSK='rc-crm'; // localStorage nur für Stil und Design als Rückfall, bevor die Daten geladen sind
@@ -68,7 +68,7 @@ let wstep=null,gsp=null;
 let S=null,me=null,ready=false,wk=NOW-1,sel=null,wp=null,ww=NOW,draft=null,pmode='woche',wm=MON[1][0];
 let tw=NOW,tsel=null,tvo=null;
 // Einrichtung: setup läuft, bis der Leader auf Fertig tippt; tid/tname = Team; padd/ask = Formular und Bestätigung auf der Crew-Seite
-let setup=null,tid=null,tname='',padd=false,ask=null;
+let setup=null,tid=null,tname='',padd=false,ask=null,stOn=false;
 // Speichern geht an die Speicherschicht (entprellt, nur Unterschiede); vor dem Laden passiert nichts
 const save=()=>{if(ready)storeSave()};
 let UPL=[]; // Führungskraft-Kette aus members_public: Namen der Upline außerhalb des eigenen Baums
@@ -355,7 +355,7 @@ function struktur(){
   const all=desc(me);if(!all.some(p=>p.id===sel))sel=me;
   const node=p=>`<li><button class="node ${p.id===sel?'on':''} ${p.aktiv?'':'off'}" data-sel="${esc(p.id)}"><b>${esc(p.name)}</b><span class="num">${E(p.id,wk)?.ei??'·'}</span><small>${esc(stufe(p.stufe).name)}${kids(p.id).length?`, Team ${desc(p.id).length-1}`:''}${p.aktiv?'':', inaktiv'}</small></button>${kids(p.id).length?`<ul>${kids(p.id).map(node).join('')}</ul>`:''}</li>`;
   return `<div class="head"><div><h1>Struktur und Karrierestufen</h1><p class="sub">${all.length} ${all.length===1?'Person':'Personen'}; Zahl rechts: eingereichte Einheiten in ${kw(wk)}</p></div>${wkOnly()}</div>
-  ${isL()&&pwBox()?`<section class="panel pwp">${pwBox()}</section>`:''}
+  ${isL()&&pwBox()?`<section class="panel pwp">${pwBox(true)}</section>`:''}
   <div class="cols2"><section class="panel"><ul class="tree">${node(P(me))}</ul>
   ${isL()?`<hr><h2>Partner anlegen</h2>${all.length<2?'<p class="note">Noch keine Partner in deiner Struktur. Leg deinen ersten Partner an.</p>':''}${padd?pForm():'<p><button type="button" class="btn pri" data-act="padd" aria-expanded="false">Partner anlegen</button></p>'}`:''}
   </section><section class="panel">${detail(P(sel))}</section></div>`;
@@ -1103,7 +1103,7 @@ function einrichtung(){
     <div class="field"><label for="su-s">Deine Karrierestufe</label><select id="su-s" name="stufe">${opts(st.map(s=>[s.id,s.name]),p.stufe)}</select></div>
     <p class="note neg span" id="su-err" role="alert"></p>
     <div><button class="btn pri">Weiter</button></div></form></section>`;
-  const nav=(back,next,nt)=>`<div class="tact sunav"><button type="button" class="btn" data-su="${back}">Zurück</button><button type="button" class="btn pri" data-su="${next}">${nt}</button></div>`;
+  const nav=(back,next,nt)=>`<div class="tact sunav"><button type="button" class="btn" data-su="${back}">Zurück</button>${n===3&&pwBox()?`<p class="note pwh">${PWHINT}</p>`:''}<button type="button" class="btn pri" data-su="${next}">${nt}</button></div>`;
   if(n===2)return head+`<p class="note" style="margin:0 0 12px">Vorbelegt sind die üblichen Karrierestufen. Trag die echten Sätze ein, auch den Differenz-Satz je Stufe.</p>${stEd()}${nav(1,3,'Weiter')}`;
   return head+`<div class="cols2"><section class="panel"><h2>Partner anlegen</h2>${pForm()}</section><section class="panel">${pwBox()||'<p class="note" style="margin:0">Hier stehen gleich die Startpasswörter der Partner, die du anlegst.</p>'}</section></div>${nav(2,'done','Fertig')}`;
 }
@@ -1456,7 +1456,8 @@ document.addEventListener('submit',async e=>{const f=e.target;if((f.id!=='su1'&&
       const {error}=await client.from('teams').update({name:team}).match({id:tid}); // den Teamnamen schreibt die Speicherschicht nie
       if(error)throw new Error('Teamname konnte nicht gespeichert werden. Bitte nochmal.');
       tname=team;if(!S.st.length)S.st=STUFEN0();const p=P(me);p.name=name;p.stufe=v.stufe;save();setup.step=2;render();scrollTo(0,0)}
-    else{const name=v.name.trim(),r=await memberAdmin(client,{action:'create',name,email:v.email.trim(),stufe:v.stufe,fk:v.fk});
+    else{await flush(); // Stufen aus Schritt 2 müssen in der DB stehen, bevor member-admin sie prüft
+      const name=v.name.trim(),r=await memberAdmin(client,{action:'create',name,email:v.email.trim(),stufe:v.stufe,fk:v.fk});
       pwAdd(name,r.start_password);await reload();toast(`${name} angelegt`);$('#pa-n')?.focus()}
   }catch(x){err(x.message||'Hat nicht geklappt. Bitte nochmal.');b.disabled=false}
 });
@@ -1465,7 +1466,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-mask
   if(b.dataset.mask){ask={a:b.dataset.mask,id:b.dataset.id};render();$('[data-mok]')?.focus();return}
   if('mno' in b.dataset){const id=ask?.id;ask=null;render();$(`[data-mask][data-id="${id}"]`)?.focus();return}
   if(!ask)return;const {a,id}=ask,p=P(id);b.disabled=true;
-  try{const r=await memberAdmin(client,{action:a,member_id:id});ask=null;
+  try{await flush();const r=await memberAdmin(client,{action:a,member_id:id});ask=null;
     if(a==='reset'){pwAdd(p.name,r.start_password);render();toast(`Neues Startpasswort für ${first(p.name)}`)}
     else{await reload();toast(a==='deactivate'?`${p.name} deaktiviert`:`${p.name} wieder aktiv`)}}
   catch(x){ask=null;render();toast(x.message)}
@@ -1493,6 +1494,6 @@ export async function start({client:c,session}){
   // Wurzel-Leader allein im Team: Einrichtung. Bleibt offen, auch wenn in Schritt 3 Partner dazukommen.
   if(isRoot(mrow)&&S.p.length===1&&!setup){setup={step:1};cur='einrichtung';try{history.replaceState(null,'','#einrichtung')}catch(e){}
     try{const t=await c.from('teams').select('name').eq('id',tid);tname=str(t.data?.[0]?.name)}catch(e){tname=''}}
-  onStatus(showStatus);showStatus('saved');
+  if(!stOn){stOn=true;onStatus(showStatus)}showStatus('saved');
   render();
 }

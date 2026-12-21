@@ -45,7 +45,8 @@ function mkClient({ user, me = 'u1', active = true }) {
         return { data: { user: c.user, session: { user: c.user } }, error: null };
       }),
       updateUser: vi.fn(async ({ data }) => { c.user = { ...c.user, user_metadata: { ...c.user.user_metadata, ...data } }; return { data: { user: c.user }, error: null }; }),
-      signOut: vi.fn(async () => { c.user = null; c.ev?.('SIGNED_OUT', null); return { error: null }; }),
+      // wie auth-js offline: scope global scheitert vor dem Löschen der lokalen Sitzung, scope local löscht sie immer
+      signOut: vi.fn(async (o) => { if (c.offline && o?.scope !== 'local') return { error: { name: 'AuthRetryableFetchError', message: 'Failed to fetch' } }; c.user = null; c.ev?.('SIGNED_OUT', null); return c.offline ? { error: { name: 'AuthRetryableFetchError', message: 'Failed to fetch' } } : { error: null }; }),
       onAuthStateChange: vi.fn((cb) => { c.ev = cb; return { data: { subscription: { unsubscribe() {} } } }; }),
     },
     rpc: vi.fn(async (fn) => (fn === 'me' ? { data: active ? [{ team_id: 't1', id: me }] : [], error: null } : { error: null })),
@@ -108,7 +109,9 @@ describe('Login', () => {
     fill('#a-mail', 'dieter@beispiel.de'); fill('#a-pw', 'falsch');
     submit('#a-login');
     await wait(() => expect(txt()).toContain('E-Mail oder Passwort stimmt nicht.'));
+    expect($('[data-auth="forgot"]').getAttribute('aria-expanded')).toBe('false');
     $('[data-auth="forgot"]').click();
+    expect($('[data-auth="forgot"]').getAttribute('aria-expanded')).toBe('true');
     expect($('#a-forgot').hidden).toBe(false);
     expect($('#a-forgot').textContent).toBe('Frag deinen Gruppenleiter nach einem neuen Startpasswort.');
     fill('#a-pw', 'richtig1234');
@@ -154,6 +157,19 @@ describe('Login', () => {
     expect(c.auth.signOut.mock.invocationCallOrder[0]).toBeLessThan(reload.mock.invocationCallOrder[0]); // erst abmelden, dann neu laden
     expect(store.flush).toHaveBeenCalled();
     expect($('#app').textContent).toBe('');
+  });
+
+  it('Abmelden offline entfernt die lokale Sitzung trotzdem vor dem Neuladen', async () => {
+    team = empty([member({ id: 'u1' }), member({ id: 'p1', role: 'partner', fk: 'u1' })]);
+    const c = mkClient({ user: { id: 'a', user_metadata: {} } });
+    await boot(c);
+    c.offline = true;
+    let atReload;
+    reload.mockImplementation(() => { atReload = c.user; });
+    $('#menu [data-act="logout"]').click();
+    await wait(() => expect(reload).toHaveBeenCalled());
+    expect(c.auth.signOut).toHaveBeenCalledWith({ scope: 'local' });
+    expect(atReload).toBeNull();
   });
 });
 
@@ -218,7 +234,9 @@ describe('Einrichtung durch den Gruppenleiter', () => {
     expect(c.functions.invoke.mock.calls[1][1].body.fk).toBe('m1');
     expect(team.p.length).toBe(3);
     expect($('#app').textContent).toContain('Gib jedem sein Passwort persönlich. Es wird nur jetzt angezeigt.');
-    expect($('#app').textContent).toContain('Schritt 3 von 3'); // bleibt in der Einrichtung, obwohl es jetzt Mitglieder gibt
+    expect($('.sunav').textContent).toContain('Erst notieren: Die Passwörter verschwinden, sobald du die Seite verlässt.');
+    expect($('#app').textContent).toContain('Schritt 3 von 3');
+    expect(store.flush.mock.invocationCallOrder[0]).toBeLessThan(c.functions.invoke.mock.invocationCallOrder[0]); // Stufen vor member-admin geschrieben // bleibt in der Einrichtung, obwohl es jetzt Mitglieder gibt
     $('[data-su="done"]').click();
     await wait(() => expect(location.hash).toBe('#struktur'));
     expect(document.querySelectorAll('.tree .node').length).toBe(3);
@@ -250,6 +268,7 @@ describe('Crew-Seite: Partner verwalten', () => {
     await wait(() => expect($('#app').textContent).toContain('NeuPw4567Abc'));
     expect(c.functions.invoke).toHaveBeenCalledWith('member-admin', { body: { action: 'reset', member_id: 'p1' } });
     expect($('#app').textContent).toContain('Gib jedem sein Passwort persönlich. Es wird nur jetzt angezeigt.');
+    expect($('.pwp').textContent).toContain('Erst notieren: Die Passwörter verschwinden, sobald du die Seite verlässt.');
     app.go('cockpit'); app.go('struktur');
     expect(document.body.innerHTML).not.toContain('NeuPw4567Abc');
   });
