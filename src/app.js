@@ -1107,7 +1107,24 @@ function einrichtung(){
   if(n===2)return head+`<p class="note" style="margin:0 0 12px">Vorbelegt sind die üblichen Karrierestufen. Trag die echten Sätze ein, auch den Differenz-Satz je Stufe.</p>${stEd()}${nav(1,3,'Weiter')}`;
   return head+`<div class="cols2"><section class="panel"><h2>Partner anlegen</h2>${pForm()}</section><section class="panel">${pwBox()||'<p class="note" style="margin:0">Hier stehen gleich die Startpasswörter der Partner, die du anlegst.</p>'}</section></div>${nav(2,'done','Fertig')}`;
 }
-const R={einrichtung,cockpit,termine,struktur,woche,leads:H(leads),mindmap:H(mindmap),stufen,rechner,umsatz,...(PILOT?{}:{coach,kampagnen:H(kampagnen),anfragen:H(anfragen),report:H(report)})};
+// Daten sichern: der kostenlose Tarif macht keine automatischen Sicherungen. Gesichert wird S nach clean(),
+// also nur, was dieser Nutzer sehen darf; keine Sitzung, keine Startpasswörter (die liegen nur in auth.js).
+const BK=LSK+'-backup',BKH=LSK+'-backup-aus';
+const ls=(k,v)=>{try{return v===undefined?localStorage.getItem(k):localStorage.setItem(k,v)}catch(e){return null}};
+function backup(){
+  if(!S)return;clock();const f=`rocket-crew-sicherung-${TODAY}.json`;
+  const u=URL.createObjectURL(new Blob([JSON.stringify({app:'Rocket Crew CRM',version:1,erstellt:TODAY,team:tid,mitglied:me,daten:S},null,2)],{type:'application/json'}));
+  const a=document.createElement('a');a.href=u;a.download=f;document.body.append(a);a.click();a.remove();URL.revokeObjectURL(u);
+  ls(BK,TODAY);if(cur==='cockpit')render();toast(`Gesichert als ${f}. Leg die Datei an einem sicheren Ort ab.`);
+}
+// Montags, wenn die letzte Sicherung fehlt oder älter als 6 Tage ist; Ausblenden gilt für den Tag
+function bakHint(){
+  const last=ls(BK);if(new Date(TODAY+'T00:00Z').getUTCDay()!==1||ls(BKH)===TODAY||(last&&dDiff(last,TODAY)<=6))return '';
+  return `<section class="panel bak"><p>Montag ist Sicherungstag. Lade dir einmal deine Daten herunter.</p><div class="tact"><button type="button" class="btn pri" data-act="backup">Jetzt sichern</button><button type="button" class="btn ghost" data-act="bakhide">Ausblenden</button></div></section>`;
+}
+document.addEventListener('click',e=>{const t=e.target.closest('[data-act="backup"],[data-act="bakhide"]');if(!t||!S)return;e.preventDefault();
+  if(t.dataset.act==='backup')backup();else{ls(BKH,TODAY);render();$('#app h1')?.focus?.()}});
+const R={einrichtung,cockpit:()=>bakHint()+cockpit(),termine,struktur,woche,leads:H(leads),mindmap:H(mindmap),stufen,rechner,umsatz,...(PILOT?{}:{coach,kampagnen:H(kampagnen),anfragen:H(anfragen),report:H(report)})};
 const ro=new ResizeObserver(()=>drawTrend());
 // Route als Variable statt nur im URL-Hash: im eingebetteten Artifact kommt hashchange verzögert oder gar nicht.
 let cur=R[location.hash.slice(1)]?location.hash.slice(1):'cockpit';
