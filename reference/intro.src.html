@@ -1,0 +1,273 @@
+<style>
+@font-face{font-family:Manrope;font-weight:200 800;font-display:swap;src:url(__MANROPE_LATIN__) format('woff2')}
+@font-face{font-family:Manrope;font-weight:200 800;font-display:swap;src:url(__MANROPE_EXT__) format('woff2');unicode-range:U+0100-024F,U+1E00-1EFF,U+20A0-20AB,U+20AD-20C0}
+:root{--bg:#0b0a08;--bg2:#12110e;--s1:#17150f;--s2:#1e1b14;--line:rgba(244,236,214,.09);--line2:rgba(244,236,214,.16);--ink:#f4efe2;--mut:#9d968a;--mut2:#6f695f;--acc:#C9AA22;--acc2:#e3c95a;--accInk:#15120a;--bad:#e5675a;--ok:#9fcf8a;
+ --r1:28px;--r2:18px;--r3:12px;--ease:cubic-bezier(0.23,1,0.32,1)}
+*{box-sizing:border-box}
+html{background:var(--bg);color:var(--ink);font:16px/1.5 Manrope,system-ui,sans-serif;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+body{margin:0;overflow-x:clip}
+h1,h2,h3,p{margin:0;text-wrap:balance}
+.num{font-variant-numeric:tabular-nums}
+/* Körnung und warmes Licht statt Lila-Verlauf */
+body::before{content:"";position:fixed;inset:0;z-index:50;pointer-events:none;opacity:.07;mix-blend-mode:overlay;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")}
+.eyebrow{font-size:13px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--acc2)}
+.wrap{width:min(1180px,100% - 40px);margin-inline:auto}
+.topbar{position:fixed;top:0;left:0;right:0;z-index:40;display:flex;justify-content:space-between;align-items:center;padding:14px max(20px,calc(50% - 590px));transition:background .4s,backdrop-filter .4s,border-color .4s;border-bottom:1px solid transparent}
+.topbar.on{background:rgba(11,10,8,.72);backdrop-filter:blur(18px) saturate(140%);-webkit-backdrop-filter:blur(18px) saturate(140%);border-color:var(--line)}
+.brand{display:flex;gap:10px;align-items:center;font-weight:700;letter-spacing:-.01em}
+.brand img{width:30px;height:30px}
+.btn{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 20px;border-radius:999px;border:1px solid var(--line2);background:transparent;color:var(--ink);font:600 15px Manrope,sans-serif;text-decoration:none;cursor:pointer;transition:transform .2s var(--ease),background .2s}
+.btn:hover{background:rgba(244,239,226,.06)}.btn:active{transform:scale(.97)}
+.btn.pri{background:var(--acc);color:var(--accInk);border-color:transparent}.btn.pri:hover{background:var(--acc2)}
+
+/* 1 Hero */
+.hero{min-height:100dvh;display:grid;place-items:center;text-align:center;position:relative;padding:120px 20px 80px;overflow:hidden}
+.hero::after{content:"";position:absolute;left:50%;top:-30%;width:120vmax;height:90vmax;transform:translateX(-50%);background:radial-gradient(closest-side,rgba(201,170,34,.22),rgba(201,170,34,.06) 45%,transparent 70%);pointer-events:none}
+.hero>div{position:relative;z-index:1;transform:translateY(calc(var(--p,0)*-80px));opacity:calc(1 - var(--p,0)*1.4)}
+.hero h1{font-size:clamp(44px,8.4vw,112px);line-height:.98;letter-spacing:-.045em;font-weight:700;margin:22px 0 24px}
+.hero h1 span{color:var(--mut2)}
+.hero p{font-size:clamp(17px,2vw,21px);color:var(--mut);max-width:34em;margin:0 auto 34px;line-height:1.5}
+.hero .tact{display:flex;gap:12px;justify-content:center;flex-wrap:wrap}
+.cue{position:absolute;bottom:28px;left:50%;transform:translateX(-50%);font-size:13px;color:var(--mut2);display:grid;justify-items:center;gap:8px}
+.cue i{width:1px;height:42px;background:linear-gradient(var(--mut2),transparent);animation:cue 2.2s var(--ease) infinite}
+@keyframes cue{0%{transform:scaleY(0);transform-origin:top}50%{transform:scaleY(1);transform-origin:top}51%{transform-origin:bottom}100%{transform:scaleY(0);transform-origin:bottom}}
+
+/* 2 Gerät, das sich beim Scrollen aufrichtet */
+.scene{position:relative}
+.stick{position:sticky;top:0;height:100dvh;display:grid;place-items:center;overflow:hidden}
+.dev-scene{height:320vh}
+.dev{width:min(1080px,92vw,(100dvh - 110px)*1.6);aspect-ratio:16/10;border-radius:22px;background:var(--bg2);border:1px solid var(--line2);box-shadow:0 60px 120px -40px rgba(0,0,0,.9),0 0 0 8px rgba(244,239,226,.03),inset 0 1px 0 rgba(255,255,255,.06);
+ transform:perspective(1800px) rotateX(calc((1 - var(--a,0))*28deg)) scale(calc(.78 + var(--a,0)*.22)) translateY(calc((1 - var(--a,0))*60px));transform-origin:50% 100%;overflow:hidden;position:relative}
+.dev .glare{position:absolute;inset:0;background:linear-gradient(115deg,rgba(255,255,255,.07),transparent 40%);pointer-events:none;opacity:calc(1 - var(--a,0))}
+.cap{position:absolute;left:0;right:0;top:9vh;text-align:center;padding:0 20px;z-index:2;opacity:calc(1 - var(--a,0)*1.6);transform:translateY(calc(var(--a,0)*-40px))}
+.cap h2{font-size:clamp(28px,4.4vw,56px);letter-spacing:-.035em;line-height:1.05;font-weight:700}
+.cap p{color:var(--mut);margin-top:12px;font-size:18px}
+.caps{position:absolute;inset:auto 0 6vh;display:grid;place-items:center;z-index:3;pointer-events:none}
+.caps div{grid-area:1/1;opacity:0;transform:translateY(12px);transition:opacity .5s var(--ease),transform .5s var(--ease);background:rgba(18,17,14,.86);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid var(--line2);border-radius:999px;padding:12px 22px;font-weight:600;max-width:calc(100vw - 40px);text-align:center}
+.caps div.on{opacity:1;transform:none}
+.caps b{color:var(--acc2)}
+
+/* Mini-App im Gerät = neues App-Design */
+.app{position:absolute;inset:0;display:grid;grid-template-columns:200px 1fr;font-size:13px}
+.side{border-right:1px solid var(--line);padding:18px 12px;display:grid;align-content:start;gap:2px;background:rgba(0,0,0,.18)}
+.side .brand{margin:0 8px 18px;font-size:14px}.side .brand img{width:24px;height:24px}
+.side a{display:flex;gap:10px;align-items:center;padding:8px 10px;border-radius:10px;color:var(--mut);font-weight:500}
+.side a.on{color:var(--ink);background:rgba(244,239,226,.06)}
+.side a.on::before{content:"";width:3px;height:14px;border-radius:2px;background:var(--acc);margin-left:-6px}
+.main{padding:22px 26px;display:grid;gap:14px;align-content:start;overflow:hidden}
+.mh{display:flex;justify-content:space-between;align-items:end;gap:12px}
+.mh small{color:var(--mut);font-size:12px}
+.mh h3{font-size:24px;letter-spacing:-.03em;font-weight:700;line-height:1.1}
+.seg{display:flex;padding:3px;border-radius:999px;background:var(--s1);border:1px solid var(--line)}
+.seg span{padding:5px 12px;border-radius:999px;color:var(--mut);font-weight:600;font-size:12px}.seg .on{background:var(--ink);color:var(--bg)}
+.bento{display:grid;grid-template-columns:1.25fr 1fr 1fr;grid-template-rows:auto auto;gap:12px}
+.tile{background:var(--s1);border:1px solid var(--line);border-radius:var(--r2);padding:14px 16px;position:relative;transition:box-shadow .4s,border-color .4s}
+.tile small{color:var(--mut);font-size:11.5px;font-weight:500}
+.tile b{display:block;font-size:26px;letter-spacing:-.03em;font-weight:700;margin-top:2px}
+.tile em{font-style:normal;font-size:11.5px;color:var(--mut2)}
+.tile em.neg{color:var(--bad)}.tile em.pos{color:var(--ok)}
+.tile.big{grid-row:span 2;display:grid;align-content:space-between;background:radial-gradient(120% 90% at 0% 0%,rgba(201,170,34,.16),transparent 60%),var(--s1)}
+.tile.big b{font-size:52px;line-height:1}
+.arc{width:100%;height:10px;border-radius:5px;background:rgba(244,239,226,.07);overflow:hidden;margin-top:10px}
+.arc i{display:block;height:100%;width:82%;background:linear-gradient(90deg,#8d7514,var(--acc2));border-radius:5px}
+.hl{border-color:color-mix(in srgb,var(--acc) 60%,transparent)!important;box-shadow:0 0 0 4px rgba(201,170,34,.12)}
+.rows{background:var(--s1);border:1px solid var(--line);border-radius:var(--r2);padding:6px 16px;transition:box-shadow .4s,border-color .4s}
+.r{display:grid;grid-template-columns:120px 1fr 64px;gap:12px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
+.r:first-child{border:0}
+.r span{color:var(--mut)}.r span b{color:var(--ink);font-weight:600;display:block}
+.bar{height:6px;border-radius:3px;background:rgba(244,239,226,.07);position:relative}
+.bar i{position:absolute;left:0;top:0;bottom:0;border-radius:3px;background:var(--acc)}
+.bar u{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--ink);opacity:.5}
+.r>em{font-style:normal;text-align:right;font-weight:700}
+.today{display:flex;gap:10px;align-items:center;padding:10px 14px;border-radius:14px;background:rgba(201,170,34,.08);border:1px solid rgba(201,170,34,.22);transition:box-shadow .4s}
+.today b{font-size:18px;color:var(--acc2)}.today span{color:var(--mut)}.today span strong{color:var(--ink);font-weight:600}
+
+/* 3 Große Zahl, Wort für Wort */
+.big-scene{height:220vh}
+.bigtxt{width:min(1000px,100% - 40px);font-size:clamp(34px,5.6vw,76px);line-height:1.08;letter-spacing:-.04em;font-weight:700}
+.bigtxt .w{opacity:.14}
+.bigtxt .w.g{color:var(--acc2)}
+
+/* 4 Seitlich scrollende Schritte */
+.h-scene{height:420vh}
+.h-stick{display:block;padding-top:14vh}
+.h-head{width:min(1180px,100% - 40px);margin:0 auto 5vh;display:flex;justify-content:space-between;align-items:end;gap:20px;flex-wrap:wrap}
+.h-head h2{font-size:clamp(30px,4.6vw,60px);letter-spacing:-.04em;line-height:1.02;font-weight:700;max-width:14em}
+.h-head p{color:var(--mut);max-width:24em}
+.track{display:flex;gap:20px;padding-left:max(20px,calc(50% - 590px));will-change:transform;transform:translateX(calc(var(--h,0)*-1px))}
+.card{flex:none;width:min(420px,78vw);min-height:min(52vh,440px);border-radius:var(--r1);padding:28px;background:var(--s1);border:1px solid var(--line);display:grid;align-content:space-between;position:relative;overflow:hidden}
+.card .n{font-size:96px;font-weight:200;letter-spacing:-.06em;line-height:.8;color:var(--mut2)}
+.card h3{font-size:26px;letter-spacing:-.03em;font-weight:700;margin-bottom:10px}
+.card p{color:var(--mut)}
+.card.gold{background:radial-gradient(100% 80% at 100% 0%,rgba(201,170,34,.28),transparent 60%),var(--s1)}
+.card .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:16px}
+.card .chips span{font-size:13px;padding:6px 12px;border-radius:999px;border:1px solid var(--line2);color:var(--mut)}
+.card .chips span.on{background:var(--ink);color:var(--bg);border-color:transparent;font-weight:600}
+
+/* 5 Gestapelte Karten: Pipeline */
+.stack-wrap{padding:16vh 0 6vh}
+.stack-wrap>.wrap>h2{font-size:clamp(30px,4.6vw,60px);letter-spacing:-.04em;line-height:1.02;font-weight:700;margin-bottom:8vh;max-width:13em}
+.sc{position:sticky;top:calc(14vh + var(--i)*22px);margin-bottom:8vh;border-radius:var(--r1);padding:clamp(22px,4vw,44px);border:1px solid var(--line);background:var(--s1);display:grid;grid-template-columns:1fr auto;gap:24px;align-items:center;min-height:42vh;transform-origin:50% 0;box-shadow:0 -30px 60px -30px rgba(0,0,0,.8)}
+.sc .dim{position:absolute;inset:0;border-radius:inherit;background:#000;opacity:0;pointer-events:none}
+.sc:nth-child(2){background:var(--s2)}.sc:nth-child(3){background:#24201a}
+.sc:nth-child(4){background:linear-gradient(140deg,#3a2f0c,#1b170d);border-color:rgba(201,170,34,.35)}
+.sc small{color:var(--acc2);font-weight:600;letter-spacing:.12em;text-transform:uppercase;font-size:12px}
+.sc h3{font-size:clamp(26px,3.6vw,46px);letter-spacing:-.035em;line-height:1.05;margin:10px 0 12px;font-weight:700}
+.sc p{color:var(--mut);max-width:30em;font-size:17px}
+.sc .pill{font-size:14px;font-weight:700;padding:10px 18px;border-radius:999px;background:rgba(244,239,226,.06);border:1px solid var(--line2);white-space:nowrap}
+.sc:nth-child(4) .pill{background:var(--acc);color:var(--accInk);border-color:transparent}
+
+/* 6 Rechner: Zahl zählt beim Scrollen */
+.calc-scene{height:200vh}
+.calc{display:grid;grid-template-columns:1fr 1fr;gap:clamp(24px,5vw,80px);align-items:center;width:min(1180px,100% - 40px)}
+.calc h2{font-size:clamp(30px,4.4vw,58px);letter-spacing:-.04em;line-height:1.02;font-weight:700}
+.calc p{color:var(--mut);margin-top:16px;font-size:18px;max-width:26em}
+.sheet{background:#faf7ef;color:#1d1b17;border-radius:var(--r1);padding:30px;box-shadow:0 50px 100px -40px rgba(0,0,0,.9);transform:rotate(calc((1 - var(--c,0))*-4deg)) translateY(calc((1 - var(--c,0))*40px))}
+.sheet small{color:#6d675d;font-size:13px}
+.sheet .save{font-size:clamp(44px,6vw,72px);font-weight:700;letter-spacing:-.04em;color:#6f5604;line-height:1;margin:6px 0 20px}
+.sheet .row{display:flex;justify-content:space-between;padding:10px 0;border-top:1px solid #e7e1d3;font-size:15px}
+.sheet .row b{font-weight:700}
+
+/* 7 Ende */
+.end{min-height:90dvh;display:grid;place-items:center;text-align:center;padding:80px 20px;position:relative;overflow:hidden}
+.end::before{content:"";position:absolute;left:50%;bottom:-40%;width:110vmax;height:80vmax;transform:translateX(-50%);background:radial-gradient(closest-side,rgba(201,170,34,.18),transparent 70%)}
+.end>div{position:relative}
+.end h2{font-size:clamp(40px,7vw,96px);letter-spacing:-.045em;line-height:.98;font-weight:700;margin:16px 0 28px}
+.note{font-size:13px;color:var(--mut2);margin-top:22px}
+
+/* Einblenden */
+.rv{opacity:0;transform:translateY(24px);transition:opacity .9s var(--ease),transform .9s var(--ease)}
+.rv.in{opacity:1;transform:none}
+
+@media(max-width:760px){
+ .app{grid-template-columns:1fr}.side{display:none}.main{padding:14px;gap:10px}
+ .bento{grid-template-columns:1fr 1fr}.tile.big{grid-column:1/-1;grid-row:auto}.tile.big b{font-size:40px}.tile:nth-child(n+4){display:none}
+ .dev{aspect-ratio:9/15;width:min(400px,86vw)}
+ .r{grid-template-columns:90px 1fr 50px}
+ .calc{grid-template-columns:1fr}
+ .sc{grid-template-columns:1fr;min-height:46vh}
+ .h-scene{height:520vh}
+}
+@media(prefers-reduced-motion:reduce){
+ .dev,.sheet,.track,.hero>div{transform:none!important}.hero>div{opacity:1!important}
+ .h-scene,.dev-scene,.big-scene,.calc-scene{height:auto}.stick{position:relative;height:auto;padding:12vh 0}
+ .track{overflow-x:auto}.bigtxt .w{opacity:1}.rv{opacity:1;transform:none}.cue i{animation:none}
+}
+</style>
+
+<header class="topbar" id="top"><span class="brand"><img src="__LOGO__" alt="" width="30" height="30">Rocket Crew</span><button type="button" class="btn pri" data-done>Demo öffnen</button></header>
+
+<section class="hero scene" data-s="hero"><div>
+  <span class="eyebrow">Rocket Crew CRM</span>
+  <h1>Deine Crew.<br><span>Ein Cockpit.</span></h1>
+  <p>Einheiten, Termine, Anfragen und Abschlüsse an einem Ort. Gebaut für Gruppenleiter, die ihr Team führen statt Listen pflegen.</p>
+  <div class="tact"><a class="btn pri" href="#dev">So sieht es aus</a><button type="button" class="btn" data-done>Direkt zur Demo</button></div>
+</div><span class="cue" aria-hidden="true">Scrollen<i></i></span></section>
+
+<section class="scene dev-scene" id="dev" data-s="dev"><div class="stick">
+  <div class="cap"><span class="eyebrow">Das neue Cockpit</span><h2>Alles Wichtige. Nichts zu viel.</h2></div>
+  <div class="dev" role="img" aria-label="Neues Cockpit-Design"><div class="glare"></div>
+    <div class="app">
+      <nav class="side"><span class="brand"><img src="__LOGO__" alt="" width="24" height="24">Rocket Crew</span>
+        <a class="on">Cockpit</a><a>Struktur</a><a>Woche</a><a>Termine</a><a>Leads</a><a>Rechner</a><a>Call the Client</a></nav>
+      <div class="main">
+        <div class="mh"><div><small>KW 50 · Donnerstag</small><h3>Guten Abend, Thomas.</h3></div><div class="seg"><span class="on">Woche</span><span>Monat</span></div></div>
+        <div class="today" data-hl="2"><b class="num">8</b><span><strong>Heute zu tun:</strong> 2 Terminanfragen, 6 Leads nachfassen</span></div>
+        <div class="bento">
+          <div class="tile big" data-hl="1"><div><small>Die Crew diese Woche</small><b class="num"><span data-count="82">82</span>&thinsp;%</b><em>407 von 495 Einheiten</em></div><div class="arc"><i></i></div></div>
+          <div class="tile"><small>Abgerechnet</small><b class="num">315</b><em class="neg">51 weniger als Vorwoche</em></div>
+          <div class="tile"><small>Termine</small><b class="num">44</b><em class="neg">9 weniger</em></div>
+          <div class="tile"><small>Rekrutierung</small><b class="num">11</b><em class="pos">2 mehr</em></div>
+          <div class="tile" data-hl="2"><small>Ohne Eintrag</small><b class="num" style="color:var(--bad)">2</b><em>von 8 Partnern</em></div>
+        </div>
+        <div class="rows" data-hl="3">
+          <div class="r"><span><b>Jana Wolf</b>Geschäftsstellenleiterin</span><div class="bar"><i style="width:92%"></i><u style="left:80%"></u></div><em class="num">104</em></div>
+          <div class="r"><span><b>Thomas Keller</b>Regionaldirektion</span><div class="bar"><i style="width:78%"></i><u style="left:80%"></u></div><em class="num">142</em></div>
+          <div class="r"><span><b>Marco Hahn</b>Agenturleiter</span><div class="bar"><i style="width:64%"></i><u style="left:80%"></u></div><em class="num">48</em></div>
+          <div class="r"><span><b>Lukas Berg</b>Assistent</span><div class="bar"><i style="width:41%"></i><u style="left:80%"></u></div><em class="num">23</em></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="caps" aria-live="polite"><div data-c="1"><b>Eine Zahl zuerst:</b> Wo steht die Crew diese Woche?</div><div data-c="2"><b>Was heute ansteht</b> und wer nachhaken muss</div><div data-c="3"><b>Flughöhe je Partner:</b> Balken, Ziel als Strich</div></div>
+</div></section>
+
+<section class="scene big-scene" data-s="big"><div class="stick">
+  <p class="bigtxt" id="bigtxt">Dein Team trägt einmal pro Woche seine Zahlen ein. Du siehst sofort, wer fliegt, wer hängt und was noch fehlt bis zum Ziel.</p>
+</div></section>
+
+<section class="scene h-scene" data-s="h"><div class="stick h-stick">
+  <div class="h-head"><h2>Anfragen in 5 Schritten. Ohne Agentur.</h2><p>Was Agenturen für viel Geld machen, steuerst du selbst. Und siehst jeden Euro.</p></div>
+  <div class="track">
+    <article class="card"><span class="n">1</span><div><h3>Zielgruppe</h3><p>Zahnarztpraxen, Firmeninhaber, Lehrer, junge Familien.</p><div class="chips"><span class="on">Zahnarztpraxen</span><span>Firmeninhaber</span><span>Lehrer</span></div></div></article>
+    <article class="card"><span class="n">2</span><div><h3>Botschaft</h3><p>„Gute Helferinnen sind schwer zu finden. Eine betriebliche Krankenversicherung hilft, sie zu halten.“</p></div></article>
+    <article class="card"><span class="n">3</span><div><h3>Einstieg</h3><p>Online-Check in drei Fragen. Budget ab 15 € am Tag.</p></div></article>
+    <article class="card"><span class="n">4</span><div><h3>Anzeige und Seite</h3><p>Fertig für Facebook und Instagram, mit Einwilligung und Double-Opt-in.</p></div></article>
+    <article class="card gold"><span class="n">5</span><div><h3>Termin bucht sich selbst</h3><p>Wer passt, wählt eine freie Zeit in deinem Kalender. Outlook blockiert, was privat ist.</p><div class="chips"><span class="on">Fr 11.12., 18:00</span><span>Sa 12.12., 10:00</span></div></div></article>
+  </div>
+</div></section>
+
+<section class="stack-wrap" data-s="stack"><div class="wrap">
+  <h2 class="rv">Von der Anfrage bis zur Übergabe.</h2>
+  <div>
+    <article class="sc" style="--i:0"><div><small>Phase 1</small><h3>Anfrage kommt rein</h3><p>Mit Einwilligung, Quelle und Thema. Die App sagt dir, wann du dich melden solltest.</p></div><span class="pill">Erstkontakt heute</span></article>
+    <article class="sc" style="--i:1"><div><small>Phase 3</small><h3>Termin gebucht</h3><p>Erinnerung am Vortag ist vorbereitet, ein Klick kopiert den Text.</p></div><span class="pill">Morgen 18:00</span></article>
+    <article class="sc" style="--i:2"><div><small>Phase 5</small><h3>In Entscheidung</h3><p>Nach drei Tagen erinnert dich die App ans Nachfassen. Niemand fällt durchs Raster.</p></div><span class="pill">Nachfassen</span></article>
+    <article class="sc" style="--i:3"><div><small>Gewonnen</small><h3>An die DVAG übergeben</h3><p>Der Kunde geht ins System der Gesellschaft. Hier bleiben nur die Zahlen für deinen Report.</p></div><span class="pill">Übergeben</span></article>
+  </div>
+</div></section>
+
+<section class="scene calc-scene" data-s="calc"><div class="stick">
+  <div class="calc">
+    <div><span class="eyebrow">Vergleichsrechner</span><h2 style="margin-top:14px">Statt Excel: eine Zahl, die überzeugt.</h2><p>Alter Beitrag gegen neuen, mit Zahlweise und Nachlass. Daraus wird eine Kundenübersicht zum Ausdrucken.</p></div>
+    <div class="sheet"><small>Ihr Beitragsvergleich · Sie sparen pro Jahr</small><div class="save num"><span id="save">0,00</span>&nbsp;€</div>
+      <div class="row"><span>Kfz</span><b class="num">−280,80 €</b></div><div class="row"><span>Wohngebäude</span><b class="num">−55,75 €</b></div><div class="row"><span>Hausrat</span><b class="num">−21,60 €</b></div><div class="row"><span>In 5 Jahren</span><b class="num">1.911,75 €</b></div></div>
+  </div>
+</div></section>
+
+<section class="end" id="ende"><div>
+  <span class="eyebrow">Klick-Demo mit erfundenen Daten</span>
+  <h2>Bereit für<br>deine Crew?</h2>
+  <p style="color:var(--mut);max-width:32em;margin:0 auto 32px">Klick dich durch Cockpit, Pipeline, Anfragesystem und Rechner. Ein kurzer Rundgang zeigt dir alles in zwei Minuten.</p>
+  <button type="button" class="btn pri" data-done style="min-height:52px;padding:0 28px;font-size:16px">Demo öffnen</button>
+</div></section>
+
+<script>
+{
+const $=s=>document.querySelector(s),R=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const sc=[...document.querySelectorAll('[data-s]')],cl=(v,a=0,b=1)=>Math.min(b,Math.max(a,v));
+// Wörter einzeln aufhellen
+const bt=$('#bigtxt');bt.innerHTML=bt.textContent.split(' ').map(w=>`<span class="w${/Ziel|fliegt/.test(w)?' g':''}">${w}</span>`).join(' ');
+const words=[...bt.querySelectorAll('.w')],track=$('.track'),caps=[...document.querySelectorAll('[data-c]')],hls=[...document.querySelectorAll('[data-hl]')];
+const heroIn=$('.hero>div'),dev=$('.dev'),glare=$('.glare'),cap=$('.cap'),sheet=$('.sheet');
+const sv=$('#save'),fmt=new Intl.NumberFormat('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2});
+// Gestapelte Karten: jede ältere Karte schrumpft leicht und dunkelt ab, wenn die nächste darüber fährt
+const st=[...document.querySelectorAll('.sc')],dims=st.map(c=>{const d=document.createElement('span');d.className='dim';c.append(d);return d});
+function stackFrame(){const t=st.map(c=>c.getBoundingClientRect().top);st.forEach((c,i)=>{if(i===st.length-1)return;const d=cl(1-(t[i+1]-t[i])/innerHeight*1.6);c.style.transform=`scale(${1-d*.05})`;dims[i].style.opacity=d*.35})}
+let tick=0;
+function frame(){
+  tick=0;const vh=innerHeight;
+  $('#top').classList.toggle('on',scrollY>40);
+  for(const s of sc){
+    const r=s.getBoundingClientRect();
+    if(r.bottom<-vh||r.top>vh*2)continue;
+    const p=cl(-r.top/Math.max(1,r.height-vh)),k=s.dataset.s;
+    if(k==='hero'){const q=cl(-r.top/vh);heroIn.style.transform=`translateY(${-80*q}px)`;heroIn.style.opacity=1-q*1.4}
+    else if(k==='dev'){const a=cl(p/.32),b=1-a;dev.style.transform=`perspective(1800px) rotateX(${b*28}deg) scale(${.78+a*.22}) translateY(${b*60}px)`;glare.style.opacity=b;cap.style.opacity=1-a*1.6;cap.style.transform=`translateY(${-40*a}px)`;const c=p<.36?0:p<.58?1:p<.8?2:3;
+      caps.forEach(x=>x.classList.toggle('on',+x.dataset.c===c));hls.forEach(x=>x.classList.toggle('hl',+x.dataset.hl===c))}
+    else if(k==='big'){const n=Math.round(cl(p/.85)*words.length);words.forEach((w,i)=>w.style.opacity=i<n?1:.14)}
+    else if(k==='h'){const max=track.scrollWidth-innerWidth+Math.max(20,(innerWidth-1180)/2);track.style.transform=`translate3d(${-Math.max(0,max)*cl((p-.05)/.9)}px,0,0)`}
+    else if(k==='stack')stackFrame();
+    else if(k==='calc'){const c=cl(p/.6),e=1-c;sheet.style.transform=`rotate(${-4*e}deg) translateY(${40*e}px)`;sv.textContent=fmt.format(382.35*(1-Math.pow(1-c,3)))}
+  }
+}
+if(!R){addEventListener('scroll',()=>{if(!tick)tick=requestAnimationFrame(frame)},{passive:true});addEventListener('resize',frame);frame()}
+else{words.forEach(w=>w.style.opacity=1);sv.textContent=fmt.format(382.35);caps[0].classList.add('on')}
+
+const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.classList.add('in');io.unobserve(e.target)}}),{threshold:.2});
+document.querySelectorAll('.rv').forEach(x=>io.observe(x));
+document.querySelectorAll('[data-done]').forEach(b=>b.onclick=()=>parent.introDone&&parent.introDone());
+addEventListener('keydown',e=>{if(e.key==='Escape')parent.introDone&&parent.introDone()});
+document.querySelectorAll('a[href^="#"]').forEach(a=>a.addEventListener('click',e=>{e.preventDefault();document.querySelector(a.getAttribute('href'))?.scrollIntoView({behavior:R?'auto':'smooth'})}));
+}
+</script>
