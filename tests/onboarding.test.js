@@ -76,9 +76,11 @@ async function boot(c) {
   history.replaceState(null, '', '#');
   const app = await import('../src/app.js');
   const auth = await import('../src/auth.js');
+  auth.env.reload = reload = vi.fn();
   await auth.run(c, app.start);
   return app;
 }
+let reload; // location.reload ist in jsdom nicht ersetzbar, auth.js ruft es über env.reload auf
 const $ = (s) => document.querySelector(s);
 const txt = () => document.body.textContent;
 const fill = (sel, v) => { const el = $(sel); el.value = v; };
@@ -122,7 +124,7 @@ describe('Login', () => {
     await boot(c);
     await wait(() => expect(txt()).toContain('Dein Zugang ist nicht aktiv. Sprich mit deinem Gruppenleiter.'));
     $('[data-auth="out"]').click();
-    await wait(() => expect($('#a-login')).not.toBeNull());
+    await wait(() => expect(reload).toHaveBeenCalled());
     expect(c.auth.signOut).toHaveBeenCalled();
   });
 
@@ -147,8 +149,10 @@ describe('Login', () => {
     const c = mkClient({ user: { id: 'a', user_metadata: {} } });
     await boot(c);
     $('#menu [data-act="logout"]').click();
-    await wait(() => expect($('#a-login')).not.toBeNull());
+    await wait(() => expect(reload).toHaveBeenCalled());
     expect(c.auth.signOut).toHaveBeenCalled();
+    expect(c.auth.signOut.mock.invocationCallOrder[0]).toBeLessThan(reload.mock.invocationCallOrder[0]); // erst abmelden, dann neu laden
+    expect(store.flush).toHaveBeenCalled();
     expect($('#app').textContent).toBe('');
   });
 });

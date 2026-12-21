@@ -93,13 +93,16 @@ async function check() {
   if (error?.name === 'AuthRetryableFetchError' || /fetch|network|load failed/i.test(error?.message || '')) return;
   expire();
 }
+// Neu laden statt aufräumen: auf geteilten Geräten bleibt nichts vom vorigen Nutzer im Speicher.
+// localStorage rc-crm-* hält nur Design und Stil, die Sitzung entfernt signOut. Für Tests austauschbar.
+export const env = { reload: () => location.reload() };
 async function logout() {
   out = true;
   if (active) await flush().catch(() => {});
   await client.auth.signOut().catch(() => {});
-  active = null; expired = false; out = false; clearPw();
+  clearPw();
   const a = $('#app'); if (a) a.innerHTML = '';
-  login();
+  env.reload();
 }
 
 async function onLogin(f) {
