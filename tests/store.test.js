@@ -1,11 +1,11 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { load, toRows, diff, init, save, onStatus, flush } from '../src/store.js';
+import { load, toRows, diff, init, save, onStatus, lastError } from '../src/store.js';
 
 const ctx = { team_id: 'T1', me: 'L' };
 
 const mkS = () => ({
   p: [
-    { id: 'L', name: 'Thomas', stufe: 's5', fk: null, aktiv: true, seit: 2009, verd: 25000, folgeSoll: 10000, folgeIst: 9200 },
+    { id: 'L', name: 'Thomas', stufe: 's5', fk: null, aktiv: true, seit: 2009, zielE: null, mail: 'l@beispiel.de', verd: 25000, folgeSoll: 10000, folgeIst: 9200 },
     { id: 'p1', name: 'Jana', stufe: 's3', fk: 'L', aktiv: true, seit: 2015, zielE: 80, verd: 5000, folgeSoll: 3000, folgeIst: 2700 },
   ],
   st: [{ id: 's0', name: 'VM03', ziel: 30, eur: 2, erf: 1 }, { id: 's3', name: 'GSL', ziel: 90, eur: 8, erf: 4, dif: 3 }],
@@ -14,9 +14,9 @@ const mkS = () => ({
   mplan: { L: { '2026-12': { ei: 40 } } },
   refl: { L: { 50: 'Gute Woche' } },
   urlaub: { p1: { 52: true } },
-  l: [{ id: 'l1', vn: 'A', nn: 'B', st: 'anfrage', pt: 'p1', no: [{ id: 'n1', by: 'p1', d: '2026-12-01', t: '10:00', x: 'Notiz' }] }, { id: 'l2', vn: 'C', st: 'termin', pt: null }],
+  l: [{ id: 'l1', vn: 'A', nn: 'B', st: 'anfrage', pt: 'p1', hist: [{ st: 'anfrage', d: '2026-12-01' }], telOk: true, nf: 0, no: [{ id: 'n1', by: 'p1', d: '2026-12-01', t: '10:00', x: 'Notiz' }] }, { id: 'l2', vn: 'C', st: 'termin', pt: null }],
   own: [{ id: 'o1', by: 'L', t: 'Anrufen', d: '2026-12-22', done: false }],
-  t: [{ id: 't1', von: 'L', an: ['p1'], titel: 'Meeting', d: '2026-12-21', s: 540, r: { L: 'ja' }, no: [{ id: 't1n0', by: 'L', d: '2026-12-20', t: '08:00', x: 'Agenda' }] }],
+  t: [{ id: 't1', von: 'L', an: ['p1'], titel: 'Meeting', d: '2026-12-21', s: 540, min: 60, ort: 'Video', notiz: '', r: { L: 'ja' }, vs: {}, no: [{ id: 't1n0', by: 'L', d: '2026-12-20', t: '08:00', x: 'Agenda' }] }],
   mm: { L: [{ id: 'm1', cat: 'c1', n: 'X' }] }, mmc: { L: [{ id: 'c1', n: 'Idee' }] },
   rc: [{ sp: 'Kfz', ab: 62.4 }],
   pos: [{ k: 'te', t: 'Termine' }], fun: { a: 1 },
@@ -28,26 +28,38 @@ function mockClient(S0) {
   const tables = {};
   for (const [t, rows] of toRows(S0, ctx)) tables[t] = [...rows.values()].map((r) => JSON.parse(JSON.stringify(r)));
   const calls = [];
-  const c = { tables, calls, fail: false };
+  const c = { tables, calls, fail: false, reject: null };
   c.from = (t) => {
     tables[t] ||= [];
-    const guard = () => { if (c.fail) throw new Error('Netzwerk'); };
+    const guard = () => { if (c.fail) throw new TypeError('Failed to fetch'); };
+    const denied = () => (c.reject === t ? { error: { code: '42501', message: 'RLS' } } : null);
     const pkOf = (r, cols) => cols.map((k) => r[k]).join('|');
     return {
-      select: async () => { guard(); return { data: tables[t].map((r) => ({ ...r })), error: null }; },
+      select: () => {
+        let rows = tables[t];
+        const q = {
+          eq: (k, v) => { rows = rows.filter((r) => r[k] === v); return q; },
+          order: () => q,
+          range: async (from, to) => { guard(); calls.push(['range', t, from]); return { data: rows.slice(from, Math.min(to + 1, from + 1000)).map((r) => ({ ...r })), error: null }; },
+        };
+        return q;
+      },
       upsert: async (rows, { onConflict }) => {
         guard(); calls.push(['upsert', t, rows.length]);
-        const cols = onConflict.split(',');
+        if (denied()) return denied();
+        const cols = onConflict.split(','), union = [...new Set(rows.flatMap(Object.keys))];
         for (const r of rows) {
+          const full = Object.fromEntries(union.map((k) => [k, r[k] ?? null])); // wie supabase-js: fehlende Spalten der Charge -> NULL
           const i = tables[t].findIndex((x) => pkOf(x, cols) === pkOf(r, cols));
-          if (i < 0) tables[t].push(JSON.parse(JSON.stringify(r)));
-          else Object.assign(tables[t][i], JSON.parse(JSON.stringify(r)));
+          if (i < 0) tables[t].push(JSON.parse(JSON.stringify(full)));
+          else Object.assign(tables[t][i], JSON.parse(JSON.stringify(full)));
         }
         return { error: null };
       },
       delete: () => ({
         match: async (m) => {
           guard(); calls.push(['delete', t, m]);
+          if (denied()) return denied();
           tables[t] = tables[t].filter((x) => !Object.entries(m).every(([k, v]) => x[k] === v));
           return { error: null };
         },
@@ -131,6 +143,7 @@ describe('save', () => {
     expect(client.tables.reflections[0].text).toBe('neu');
     expect(status.at(-1)).toBe('saved');
     expect(new Set(status)).toEqual(new Set(['saved', 'saving', 'offline']));
+    expect(client.calls.filter((x) => x[0] === 'upsert').length).toBeGreaterThan(0);
   });
 
   it('prefs werden nur für me geschrieben', async () => {
@@ -140,5 +153,64 @@ describe('save', () => {
     expect(rows.get('members|T1|L').prefs.hz.nz).toBe('y');
     expect('prefs' in rows.get('members|T1|p1')).toBe(false);
     expect(client.tables.members.find((r) => r.id === 'L').prefs.hz.nz).toBe('y');
+  });
+
+  it('Charge mit prefs und ohne prefs nullt fremde prefs nicht', async () => {
+    client.tables.members.find((r) => r.id === 'p1').prefs = { hz: { nz: 'fremd' } };
+    S.hz.nz = 'z'; S.p[1].name = 'Jana W.'; save();
+    await vi.advanceTimersByTimeAsync(400);
+    expect(client.tables.members.find((r) => r.id === 'p1').prefs).toEqual({ hz: { nz: 'fremd' } });
+    expect(client.tables.members.find((r) => r.id === 'p1').name).toBe('Jana W.');
+    expect(client.tables.members.find((r) => r.id === 'L').prefs.hz.nz).toBe('z');
+  });
+
+  it('Netzwerkfehler als {error} mit status 0 ist offline', async () => {
+    client.from = () => ({ upsert: async () => ({ error: { status: 0, message: 'TypeError: Failed to fetch' } }) });
+    S.e.L[50].ei = 1; save();
+    await vi.advanceTimersByTimeAsync(400);
+    expect(status.at(-1)).toBe('offline');
+  });
+
+  it('dauerhafte Ablehnung: Status error, lastError gesetzt, Rest wird geschrieben', async () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    client.reject = 'entries';
+    S.e.L[50].ei = 1; S.refl.L[50] = 'ok'; save();
+    await vi.advanceTimersByTimeAsync(400);
+    expect(status.at(-1)).toBe('error');
+    expect(lastError().code).toBe('42501');
+    expect(spy).toHaveBeenCalled();
+    expect(client.tables.reflections[0].text).toBe('ok');
+    client.reject = null;
+    S.refl.L[50] = 'zwei'; save(); // Warteschlange ist nicht mehr blockiert
+    await vi.advanceTimersByTimeAsync(400);
+    expect(status.at(-1)).toBe('saved');
+    expect(client.tables.reflections[0].text).toBe('zwei');
+    spy.mockRestore();
+  });
+
+  it('Änderung nur an t.r erzeugt keinen Upsert', () => {
+    const prev = toRows(S, ctx);
+    S.t[0].r.p1 = 'ja'; S.t[0].vs = { p1: { d: 'x' } };
+    const { upserts } = diff(prev, toRows(S, ctx));
+    expect(upserts.size).toBe(0);
+    expect('answers' in toRows(S, ctx).get('termine').get('termine|T1|t1')).toBe(false);
+  });
+});
+
+describe('load Details', () => {
+  it('liest team-gefiltert und seitenweise, Antworten aus answers, nur bekannte prefs', async () => {
+    const S0 = mkS(), client = mockClient(S0);
+    client.tables.termine[0].answers = { r: { L: 'ja', p1: 'nein' }, vs: { p1: { d: 'y' } } };
+    client.tables.members.find((r) => r.id === 'L').prefs = { hz: { nz: 'q' }, boese: 1 };
+    client.tables.entries.push(...Array.from({ length: 1005 }, (_, i) => ({ team_id: 'T1', member: 'p1', week: 100 + i, data: {} })));
+    client.tables.entries.push({ team_id: 'ANDERES', member: 'p1', week: 9, data: {} });
+    const S = await load(client, ctx);
+    expect(Object.keys(S.e.p1)).toHaveLength(1006);
+    expect(client.calls.filter((x) => x[0] === 'range' && x[1] === 'entries').length).toBe(2);
+    expect(S.t[0].r.p1).toBe('nein');
+    expect(S.t[0].vs.p1.d).toBe('y');
+    expect(S.boese).toBeUndefined();
+    expect(S.p[0].mail).toBe('l@beispiel.de');
+    expect('zielE' in S.p[0]).toBe(false);
   });
 });

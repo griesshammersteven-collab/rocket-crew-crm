@@ -30,7 +30,7 @@ export function toRows(S, { team_id: T, me }) {
     const r = row({
       id: p.id, name: p.name, stufe: p.stufe, fk: p.fk ?? null, role: p.fk ? 'partner' : 'leader',
       aktiv: p.aktiv ?? true, seit: p.seit, ziel_e: p.zielE ?? null, verd: p.verd,
-      folge_soll: p.folgeSoll, folge_ist: p.folgeIst,
+      folge_soll: p.folgeSoll, folge_ist: p.folgeIst, mail: p.mail ?? null,
     });
     if (p.id === me) r.prefs = Object.fromEntries(PREF_KEYS.filter((k) => S[k] !== undefined).map((k) => [k, S[k]]));
     add('members', r, p.id);
@@ -47,19 +47,27 @@ export function toRows(S, { team_id: T, me }) {
     for (const n of l.no || []) add('lead_notes', row({ id: n.id, lead: l.id, by: n.by, d: n.d, t: n.t, x: n.x }), n.id);
   }
   for (const o of S.own || []) add('tasks', row({ id: o.id, owner: o.by, t: o.t, d: o.d, done: !!o.done }), o.id);
-  for (const t of S.t || []) add('termine', row({ id: t.id, von: t.von, an: t.an || [], data: omit(t, 'id', 'von', 'an', 'no'), notes: t.no || [] }), t.id);
+  for (const t of S.t || []) add('termine', row({ id: t.id, von: t.von, an: t.an || [], data: omit(t, 'id', 'von', 'an', 'no', 'r', 'vs'), notes: t.no || [] }), t.id);
   for (const m of new Set([...Object.keys(S.mm || {}), ...Object.keys(S.mmc || {})]))
     add('mindmaps', row({ member: m, cats: S.mmc?.[m] ?? [], items: S.mm?.[m] ?? [] }), m);
   if (S.rc) add('rechner', row({ member: me, rows: S.rc }), me);
   return copy(out); // tiefe Kopie: spätere In-place-Änderungen an S dürfen den Schnappschuss nicht mitändern
 }
 
+const PAGE = 1000;
+
 export async function load(client, { team_id: T, me }) {
   const R = {};
   for (const t of TABLES) {
-    const { data, error } = await client.from(t).select('*');
-    if (error) throw error;
-    R[t] = (data || []).filter((r) => (t === 'teams' ? r.id === T : r.team_id === T));
+    R[t] = [];
+    for (let from = 0; ; from += PAGE) { // Supabase kappt bei 1000 Zeilen: seitenweise lesen
+      let q = client.from(t).select('*').eq(t === 'teams' ? 'id' : 'team_id', T);
+      for (const c of PK[t]) q = q.order(c);
+      const { data, error } = await q.range(from, from + PAGE - 1);
+      if (error) throw error;
+      R[t].push(...(data || []));
+      if ((data || []).length < PAGE) break;
+    }
   }
   const S = { p: [], st: [], e: {}, plan: {}, mplan: {}, refl: {}, urlaub: {}, l: [], own: [], t: [], mm: {}, mmc: {} };
   const set = (o, m, k, v) => ((o[m] ||= {})[k] = v);
@@ -68,10 +76,10 @@ export async function load(client, { team_id: T, me }) {
   if (team.fun) S.fun = team.fun;
   S.tset = omit(team, 'pos', 'fun');
   for (const r of R.members) {
-    const p = { id: r.id, name: r.name, stufe: r.stufe, fk: r.fk, aktiv: r.aktiv, seit: r.seit, verd: r.verd, folgeSoll: r.folge_soll, folgeIst: r.folge_ist };
+    const p = { id: r.id, name: r.name, stufe: r.stufe, fk: r.fk, aktiv: r.aktiv, seit: r.seit, verd: r.verd, folgeSoll: r.folge_soll, folgeIst: r.folge_ist, mail: r.mail };
     if (r.ziel_e != null) p.zielE = r.ziel_e;
     S.p.push(p);
-    if (r.id === me) Object.assign(S, r.prefs || {});
+    if (r.id === me) for (const k of PREF_KEYS) if (r.prefs?.[k] !== undefined) S[k] = r.prefs[k];
   }
   S.st = R.stufen.sort((a, b) => a.ord - b.ord).map((r) => {
     const s = { id: r.id, name: r.name, ziel: r.ziel, eur: r.eur, erf: r.erf };
@@ -94,6 +102,8 @@ export async function load(client, { team_id: T, me }) {
   S.t = R.termine.map((r) => {
     const t = { ...r.data, id: r.id, von: r.von, an: r.an || [] };
     if (r.notes?.length) t.no = r.notes;
+    if (r.answers?.r) t.r = r.answers.r;
+    if (r.answers?.vs) t.vs = r.answers.vs;
     return t;
   });
   for (const r of R.mindmaps) { S.mm[r.member] = r.items; S.mmc[r.member] = r.cats; }
@@ -144,23 +154,46 @@ export function save() {
   timer = setTimeout(flush, 400);
 }
 
+let lastErr = null;
+export const lastError = () => lastErr;
+// Netzwerkfehler (geworfen, oder supabase-js liefert status 0 / fetch-Fehler) = offline; alles andere ist eine dauerhafte Ablehnung
+const isNet = (e) => e instanceof TypeError || e?.status === 0 || /fetch|network/i.test(e?.message || '');
+
 export function flush() {
   return (running = running.then(async () => {
     const ops = [...queue];
-    if (!ops.length) return emit('saved');
+    if (!ops.length) return emit(lastErr ? 'error' : 'saved');
     emit('saving');
-    try {
-      const { client } = ctx, ok = (res) => { if (res?.error) throw res.error; };
-      for (const t of TABLES) {
-        const rows = ops.filter(([, o]) => o.t === t && o.up).map(([, o]) => o.up);
-        if (rows.length) ok(await client.from(t).upsert(rows, { onConflict: PK[t].join(',') }));
+    const { client } = ctx, done = (o, k) => queue.get(k) === o && queue.delete(k);
+    const bad = (e, items) => { // dauerhaft abgelehnt: melden und parken, damit der Rest weiterschreibt
+      console.error('Speichern abgelehnt', items.map(([, o]) => o.t), e);
+      lastErr = e; items.forEach(([k, o]) => done(o, k));
+    };
+    const run = async (items, fn) => { // true = weiter, false = offline
+      try {
+        const res = await fn(items);
+        if (res?.error) throw res.error;
+        items.forEach(([k, o]) => done(o, k));
+      } catch (e) {
+        if (isNet(e)) return false;
+        if (items.length > 1) { for (const it of items) if (!(await run([it], fn))) return false; }
+        else bad(e, items);
       }
-      for (const t of [...TABLES].reverse())
-        for (const [, o] of ops) if (o.t === t && o.del) ok(await client.from(t).delete().match(o.del));
-      for (const [k, o] of ops) if (queue.get(k) === o) queue.delete(k);
-      emit(queue.size ? 'saving' : 'saved');
-    } catch (e) {
-      emit('offline');
+      return true;
+    };
+    lastErr = null;
+    for (const t of TABLES) {
+      const groups = new Map(); // supabase-js setzt fehlende Spalten einer Charge auf NULL: nur Zeilen mit gleichen Spalten zusammen
+      for (const it of ops) if (it[1].t === t && it[1].up) {
+        const sig = Object.keys(it[1].up).sort().join();
+        groups.set(sig, [...(groups.get(sig) || []), it]);
+      }
+      for (const items of groups.values())
+        if (!(await run(items, (g) => client.from(t).upsert(g.map(([, o]) => o.up), { onConflict: PK[t].join(',') })))) return emit('offline');
     }
+    for (const t of [...TABLES].reverse())
+      for (const it of ops) if (it[1].t === t && it[1].del)
+        if (!(await run([it], ([[, o]]) => client.from(t).delete().match(o.del)))) return emit('offline');
+    emit(lastErr ? 'error' : queue.size ? 'saving' : 'saved');
   }));
 }
