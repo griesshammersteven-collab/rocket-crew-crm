@@ -1,25 +1,26 @@
 -- RLS-Test über execute_sql. Alles in einer Transaktion, am Ende rollback:
 -- Testteam und Test-Logins verschwinden immer. Jede verletzte Annahme -> raise exception.
--- Struktur: L (leader) -> P1 -> P2 ; L -> P3 (Geschwister von P1)
+-- Struktur: L (leader) -> P1 -> P2 ; L -> P3 (Geschwister von P1) ; L -> G (Unter-Leader)
 begin;
 
 create temp table ids (k text primary key, uid uuid not null default gen_random_uuid());
-insert into ids (k) values ('L'), ('P1'), ('P2'), ('P3');
+insert into ids (k) values ('L'), ('P1'), ('P2'), ('P3'), ('G');
 insert into auth.users (id, aud, role, email)
   select uid, 'authenticated', 'authenticated', '__test_' || lower(k) || '@example.invalid' from ids;
 
 insert into teams (id, name) values ('00000000-0000-0000-0000-00000000aaaa', '__test team');
 insert into members (team_id, id, user_id, name, fk, role)
   select '00000000-0000-0000-0000-00000000aaaa', k, uid, 'Name ' || k,
-         case k when 'P1' then 'L' when 'P2' then 'P1' when 'P3' then 'L' end,
-         case k when 'L' then 'leader' else 'partner' end
+         case k when 'P1' then 'L' when 'P2' then 'P1' when 'P3' then 'L' when 'G' then 'L' end,
+         case when k in ('L', 'G') then 'leader' else 'partner' end
   from ids order by k = 'L' desc, k;
 update members set stufe = 'S2' where id = 'P2';  -- Leader hat stufe geändert, P2 hält noch S1
-insert into entries (team_id, member, week) select '00000000-0000-0000-0000-00000000aaaa', k, 1 from ids;
+insert into entries (team_id, member, week) select '00000000-0000-0000-0000-00000000aaaa', k, 1 from ids where k <> 'G';
 insert into tasks (team_id, id, owner, t) values
   ('00000000-0000-0000-0000-00000000aaaa', 't1', 'P1', 'Aufgabe P1'),
   ('00000000-0000-0000-0000-00000000aaaa', 't2', 'P2', 'Aufgabe P2');
 insert into leads (team_id, id, owner) values ('00000000-0000-0000-0000-00000000aaaa', 'l1', 'P1');
+insert into leads (team_id, id, owner, pt) values ('00000000-0000-0000-0000-00000000aaaa', 'l4', 'L', 'P1');
 insert into termine (team_id, id, von, an) values ('00000000-0000-0000-0000-00000000aaaa', 'tm1', 'P1', '{P2}');
 
 -- ===== P1 =====
@@ -53,6 +54,15 @@ begin
       on conflict (team_id, id) do update set owner = excluded.owner, pt = excluded.pt;
     raise exception 'FAIL P1 legt Lead bei Geschwister P3 ab';
   exception when insufficient_privilege then null; end;
+
+  -- pt-Partner speichert Lead der Führungskraft (0004)
+  insert into leads (team_id, id, owner, pt, data) values ('00000000-0000-0000-0000-00000000aaaa', 'l4', 'L', 'P1', '{"s":1}')
+    on conflict (team_id, id) do update set owner = excluded.owner, pt = excluded.pt, data = excluded.data;
+  begin
+    insert into leads (team_id, id, owner, pt) values ('00000000-0000-0000-0000-00000000aaaa', 'l4', 'P3', 'P1')
+      on conflict (team_id, id) do update set owner = excluded.owner, pt = excluded.pt;
+    raise exception 'FAIL pt-Partner verschiebt Lead zu Geschwister P3';
+  exception when insufficient_privilege then null; end;
 end $$;
 reset role;
 
@@ -78,10 +88,10 @@ begin
   update members set prefs = '{"stil":"dunkel"}' where id = 'P2';
   get diagnostics n = row_count;
   if n <> 1 then raise exception 'FAIL P2 darf eigene prefs nicht ändern'; end if;
-  -- Nicht-prefs-Änderung wird stillschweigend verworfen (0003)
-  update members set name = 'Hack' where id = 'P2';
+  -- eigener Name ist änderbar (0004)
+  update members set name = 'Neuer Name' where id = 'P2';
   select name into got from members where id = 'P2';
-  if got <> 'Name P2' then raise exception 'FAIL P2 ändert eigenen Namen: %', got; end if;
+  if got <> 'Neuer Name' then raise exception 'FAIL P2 kann eigenen Namen nicht ändern: %', got; end if;
 
   -- Upsert wie PostgREST: eigene Zeile, veraltete stufe, fk-Versuch -> nur prefs ändert sich
   insert into members (team_id, id, name, role, stufe, fk, prefs)
@@ -96,6 +106,9 @@ begin
       on conflict (id) do update set settings = excluded.settings;
     raise exception 'FAIL Partner darf teams upserten';
   exception when insufficient_privilege then null; end;
+  update teams set settings = '{"p":1}';
+  get diagnostics n = row_count;
+  if n <> 0 then raise exception 'FAIL Partner ändert teams.settings'; end if;
 end $$;
 reset role;
 
@@ -127,7 +140,7 @@ begin
   select string_agg(member, ',' order by member) into got from entries;
   if got is distinct from 'L,P1,P2,P3' then raise exception 'FAIL L entries: %', got; end if;
   select count(*) into n from leads;
-  if n <> 1 then raise exception 'FAIL L sieht Team-Lead nicht'; end if;
+  if n <> 2 then raise exception 'FAIL L sieht Team-Leads nicht: %', n; end if;
   select count(*) into n from tasks;
   if n <> 0 then raise exception 'FAIL L sieht fremde tasks'; end if;
   update members set name = 'Neu P2' where id = 'P2';
@@ -148,6 +161,30 @@ begin
 
   insert into leads (team_id, id, owner) values ('00000000-0000-0000-0000-00000000aaaa', 'l3', 'P2')
     on conflict (team_id, id) do update set owner = excluded.owner;
+
+  update teams set settings = '{"y":2}' where id = '00000000-0000-0000-0000-00000000aaaa';
+  get diagnostics n = row_count;
+  if n <> 1 then raise exception 'FAIL L update teams.settings'; end if;
+
+  -- Wurzel-Leader kann eigene Rolle nicht ändern
+  update members set role = 'partner', aktiv = false where id = 'L';
+  select role || '/' || aktiv into got from members where id = 'L';
+  if got is distinct from 'leader/true' then raise exception 'FAIL L ändert eigene Struktur: %', got; end if;
+end $$;
+reset role;
+
+-- ===== G: Unter-Leader darf sich nicht von der Kette lösen (0004) =====
+select set_config('request.jwt.claims', json_build_object('sub', uid, 'role', 'authenticated')::text, true) from ids where k = 'G';
+set local role authenticated;
+do $$ declare got text;
+begin
+  update members set fk = null, role = 'partner', aktiv = false, name = 'G neu' where id = 'G';
+  select coalesce(fk, '-') || '/' || role || '/' || aktiv || '/' || name into got from members where id = 'G';
+  if got is distinct from 'L/leader/true/G neu' then raise exception 'FAIL G löst sich von Kette: %', got; end if;
+  insert into members (team_id, id, name, role, fk) values ('00000000-0000-0000-0000-00000000aaaa', 'G', 'G neu', 'partner', null)
+    on conflict (team_id, id) do update set role = excluded.role, fk = excluded.fk;
+  select coalesce(fk, '-') || '/' || role into got from members where id = 'G';
+  if got is distinct from 'L/leader' then raise exception 'FAIL G upsert Struktur: %', got; end if;
 end $$;
 reset role;
 
