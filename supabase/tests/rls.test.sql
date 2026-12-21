@@ -21,6 +21,7 @@ insert into tasks (team_id, id, owner, t) values
   ('00000000-0000-0000-0000-00000000aaaa', 't2', 'P2', 'Aufgabe P2');
 insert into leads (team_id, id, owner) values ('00000000-0000-0000-0000-00000000aaaa', 'l1', 'P1');
 insert into leads (team_id, id, owner, pt) values ('00000000-0000-0000-0000-00000000aaaa', 'l4', 'L', 'P1');
+insert into leads (team_id, id, owner) values ('00000000-0000-0000-0000-00000000aaaa', 'l5', 'G');
 insert into termine (team_id, id, von, an) values ('00000000-0000-0000-0000-00000000aaaa', 'tm1', 'P1', '{P2}');
 
 -- ===== P1 =====
@@ -92,6 +93,10 @@ begin
   update members set name = 'Neuer Name' where id = 'P2';
   select name into got from members where id = 'P2';
   if got <> 'Neuer Name' then raise exception 'FAIL P2 kann eigenen Namen nicht ändern: %', got; end if;
+  -- eigenes Verdienstziel und Folge-Werte ja, stufe nein (0005)
+  update members set verd = 5, folge_soll = 3, folge_ist = 2, stufe = 'S9' where id = 'P2';
+  select verd || '/' || folge_soll || '/' || folge_ist || '/' || stufe into got from members where id = 'P2';
+  if got is distinct from '5/3/2/S2' then raise exception 'FAIL P2 eigene Werte: %', got; end if;
 
   -- Upsert wie PostgREST: eigene Zeile, veraltete stufe, fk-Versuch -> nur prefs ändert sich
   insert into members (team_id, id, name, role, stufe, fk, prefs)
@@ -140,7 +145,7 @@ begin
   select string_agg(member, ',' order by member) into got from entries;
   if got is distinct from 'L,P1,P2,P3' then raise exception 'FAIL L entries: %', got; end if;
   select count(*) into n from leads;
-  if n <> 2 then raise exception 'FAIL L sieht Team-Leads nicht: %', n; end if;
+  if n <> 3 then raise exception 'FAIL L sieht Team-Leads nicht: %', n; end if;
   select count(*) into n from tasks;
   if n <> 0 then raise exception 'FAIL L sieht fremde tasks'; end if;
   update members set name = 'Neu P2' where id = 'P2';
@@ -170,13 +175,17 @@ begin
   update members set role = 'partner', aktiv = false where id = 'L';
   select role || '/' || aktiv into got from members where id = 'L';
   if got is distinct from 'leader/true' then raise exception 'FAIL L ändert eigene Struktur: %', got; end if;
+  -- Wurzel-Leader darf eigene stufe und verd ändern (0005)
+  update members set stufe = 'S5', verd = 9 where id = 'L';
+  select stufe || '/' || verd into got from members where id = 'L';
+  if got is distinct from 'S5/9' then raise exception 'FAIL L eigene stufe/verd: %', got; end if;
 end $$;
 reset role;
 
 -- ===== G: Unter-Leader darf sich nicht von der Kette lösen (0004) =====
 select set_config('request.jwt.claims', json_build_object('sub', uid, 'role', 'authenticated')::text, true) from ids where k = 'G';
 set local role authenticated;
-do $$ declare got text;
+do $$ declare got text; n int;
 begin
   update members set fk = null, role = 'partner', aktiv = false, name = 'G neu' where id = 'G';
   select coalesce(fk, '-') || '/' || role || '/' || aktiv || '/' || name into got from members where id = 'G';
@@ -185,6 +194,17 @@ begin
     on conflict (team_id, id) do update set role = excluded.role, fk = excluded.fk;
   select coalesce(fk, '-') || '/' || role into got from members where id = 'G';
   if got is distinct from 'L/leader' then raise exception 'FAIL G upsert Struktur: %', got; end if;
+
+  -- Unter-Leader (role leader, fk gesetzt) hat keine Team-Rechte (0005)
+  update teams set settings = '{"g":1}';
+  get diagnostics n = row_count;
+  if n <> 0 then raise exception 'FAIL G ändert teams.settings'; end if;
+  begin
+    insert into stufen (team_id, id, name) values ('00000000-0000-0000-0000-00000000aaaa', 'sx', 'X');
+    raise exception 'FAIL G schreibt stufen';
+  exception when insufficient_privilege then null; end;
+  select string_agg(id, ',' order by id) into got from leads;
+  if got is distinct from 'l5' then raise exception 'FAIL G sieht Leads außerhalb eigener: %', got; end if;
 end $$;
 reset role;
 
