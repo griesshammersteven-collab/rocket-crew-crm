@@ -128,7 +128,7 @@ svg text{font:600 12px Manrope,system-ui,sans-serif;fill:var(--mut)}
 .facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(9em,1fr));gap:10px;margin:0 0 18px}
 .facts div{padding:10px 12px;border-radius:16px;background:var(--soft)}
 .facts dt{font-size:13px;color:var(--mut)}
-.facts dd{margin:0;font-weight:700;overflow-wrap:anywhere;hyphens:auto;-webkit-hyphens:auto}
+.facts dd{margin:0;font-weight:700;overflow-wrap:break-word;hyphens:auto;-webkit-hyphens:auto}
 .facts div{min-width:0}
 .form{display:grid;grid-template-columns:repeat(auto-fit,minmax(13em,1fr));gap:12px 16px;align-items:end}
 .field label{display:block;font-size:13px;font-weight:600;color:var(--mut);margin-bottom:4px}
