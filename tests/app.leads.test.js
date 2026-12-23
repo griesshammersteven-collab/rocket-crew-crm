@@ -104,6 +104,12 @@ describe('Einwilligung in der Lead-Ansicht', () => {
     app.go('datenschutz');
     expect(document.querySelector('#app').textContent).not.toContain('nur mit Einwilligung der Person');
   });
+  it('Löschfrist für offene Leads steht unter der Pipeline und im Datenschutzhinweis', () => {
+    app.go('leads');
+    expect(document.querySelector('.ptab').textContent).toContain('offene nach 6 Monaten ohne');
+    app.go('datenschutz');
+    expect(document.querySelector('#app').textContent).toContain('offene nach 6 Monaten ohne Aktivität');
+  });
   it('anonymisierte Leads zählen nicht als offen', () => {
     app.go('leads');
     expect(document.querySelector('.prow2[data-psel="weg"]')).toBeNull();
