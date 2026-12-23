@@ -258,7 +258,7 @@ document.addEventListener('click',e=>{if(!e.target.closest('[data-funfill]'))ret
   set('te',c.T);set('et',c.An);set('be',c.B);toast('Termine, Analysen und Beratungen eingetragen. Mit „Monatsplan speichern“ übernehmen.')});
 document.addEventListener('change',e=>{const t=e.target;if(!t.dataset.urlaub)return;const id=gsp||wp,w=+t.dataset.urlaub;((S.urlaub||={})[id]||={})[w]=t.checked;if(!t.checked)delete S.urlaub[id][w];save();render();document.querySelector(`[data-urlaub="${w}"]`)?.focus()});
 document.addEventListener('click',e=>{const b=e.target.closest('[data-splitgo]');if(!b)return;const id=gsp||wp,m=b.dataset.splitgo,sp=splitMonth(id,m);if(!sp)return;
-  const old=JSON.stringify(S.plan?.[id]||{}),fut=sp.out.filter(o=>o.w>=NOW);(S.plan||={})[id]||={};fut.forEach(o=>{S.plan[id][o.w]={...o.v};if(E(id,o.w))E(id,o.w).pl=o.v.ei});save();render();
+  const old=JSON.stringify(S.plan?.[id]||{}),fut=sp.out.filter(o=>o.w>=NOW);(S.plan||={})[id]||={};fut.forEach(o=>{const wer=S.plan[id][o.w]?.wer;S.plan[id][o.w]={...o.v,...(wer&&{wer})};if(E(id,o.w))E(id,o.w).pl=o.v.ei});save();render();
   toast(`${fut.length} ${fut.length===1?'Woche':'Wochen'} von ${first(P(id).name)} geplant${sp.out.length>fut.length?', vergangene Wochen bleiben unverändert':''}`,()=>{S.plan[id]=JSON.parse(old);save();render()})});
 document.addEventListener('submit',e=>{const f=e.target;if(!f.dataset.ownadd)return;e.preventDefault();const t=f.elements.t.value.trim();if(!t)return;const w=f.dataset.ownadd;
   (S.own||=[]).unshift({id:uid(),by:me,t,d:TODAY,done:false});save();render();$('#own-'+w)?.focus();const li=document.querySelector('.own');if(li)pop(li,{from:'translateY(-6px)'})});
@@ -383,16 +383,14 @@ const effPl=C.effPl;
 // Wer zu einer Zahl gehört: nur Verweise auf Leads (l:) und Namensliste (m:), nie der Name selbst
 const WER=/^[lm]:[\w-]{1,80}$/;
 const werLead=id=>S.l.find(l=>l.id===id&&!l.anon);
-const werName=(o,r)=>{const id=r.slice(2),l=werLead(id);return (r[0]==='l'?l&&lName(l).trim():(S.mm?.[o]||[]).find(c=>c.id===id)?.n)||'Kontakt gelöscht'};
-function werOpts(o){
-  const by=(a,b)=>a[1].localeCompare(b[1],'de'),L=S.l.filter(l=>!l.anon&&(l.pt||l.owner)===o).map(l=>['l:'+l.id,lName(l)]).sort(by),
-    M=(S.mm?.[o]||[]).filter(c=>c.cat!=='ide'&&c.n&&!(c.pl&&werLead(c.pl))).map(c=>['m:'+c.id,c.n]).sort(by);
-  return [['Pipeline',L],['Namensliste',M]].filter(([,a])=>a.length).map(([t,a])=>`<optgroup label="${t}">${opts(a)}</optgroup>`).join('')}
-const werChip=(o,k,r)=>`<button type="button" class="chip" data-wnx="${esc(k)}" aria-label="${esc(werName(o,r))} entfernen">${esc(werName(o,r))}<span aria-hidden="true">×</span><input type="hidden" name="w_${esc(k)}" value="${esc(r)}"></button>`;
-function werBlock(o,wer){
-  const op=werOpts(o),any=Object.values(wer||{}).some(a=>a.length);
-  return `<details class="wvs wnm"${any?' open':''}><summary><b>Wer zählt dazu?</b></summary><p>${op?'Wähl die Personen aus Pipeline oder Namensliste, die Zahl oben zählt mit. Fehlt jemand? Dann erst in die <a href="#mindmap">Namensliste</a> eintragen.':'Noch keine Kontakte zur Auswahl. Trag sie zuerst in die <a href="#mindmap">Namensliste</a> ein.'}</p>
-  ${op||any?S.pos.map(({k,t})=>`<div class="wnr"><label for="wn-${esc(k)}">${esc(t)}</label><div class="wnl" data-wnl="${esc(k)}">${(wer?.[k]||[]).map(r=>werChip(o,k,r)).join('')}</div>${op?`<select id="wn-${esc(k)}" data-wna="${esc(k)}"><option value="">Name dazu</option>${op}</select>`:''}</div>`).join(''):''}</details>`}
+const werName=(o,r)=>{const id=r.slice(2),l=werLead(id);if(r[0]==='n')return id;return (r[0]==='l'?l&&lName(l).trim():(S.mm?.[o]||[]).find(c=>c.id===id)?.n)||'Kontakt gelöscht'};
+// Alle wählbaren Kontakte von o als [Verweis, Name, Quelle]. „n:Name“ steht nur im Formular für einen neuen Namen und wird beim Speichern zum Verweis.
+const werAll=o=>[...S.l.filter(l=>!l.anon&&(l.pt||l.owner)===o).map(l=>['l:'+l.id,lName(l).trim(),'Pipeline']),
+  ...(S.mm?.[o]||[]).filter(c=>c.cat!=='ide'&&c.n&&!(c.pl&&werLead(c.pl))).map(c=>['m:'+c.id,c.n,'Namensliste'])].sort((a,b)=>a[1].localeCompare(b[1],'de'));
+const werDl=o=>`<datalist id="wndl">${werAll(o).map(([,n,q])=>`<option value="${esc(n)}">${q}</option>`).join('')}</datalist>`;
+const werChip=(o,k,r)=>`<button type="button" class="chip" data-wnx="${esc(k)}" aria-label="${esc(werName(o,r))} entfernen">${esc(werName(o,r))}${r[0]==='n'?'<small>neu</small>':''}<span aria-hidden="true">×</span><input type="hidden" name="w_${esc(k)}" value="${esc(r)}"></button>`;
+// Namen direkt unter der Zahl. plan: eingeplante Namen, im Rückblick als Vorschlag zum Antippen
+const werRow=(o,k,t,wer,plan)=>k==='ei'?'':`<div class="wnr"><div class="wnl" data-wnl="${esc(k)}">${(wer?.[k]||[]).map(r=>werChip(o,k,r)).join('')}</div>${(plan?.[k]||[]).filter(r=>!wer?.[k]?.includes(r)&&werName(o,r)!=='Kontakt gelöscht').map(r=>`<button type="button" class="chip wnp" data-wnp="${esc(k)}" data-r="${esc(r)}" aria-label="${esc(werName(o,r))} war geplant, dazu zählen"><span aria-hidden="true">+</span>${esc(werName(o,r))}</button>`).join('')}<input class="wni" data-wna="${esc(k)}" list="wndl" maxlength="200" placeholder="+ Name" autocomplete="off" autocapitalize="words" enterkeyhint="done" aria-label="Name zu ${esc(t)}"></div>`;
 const pviOf=(id,w)=>C.pviOf(id,w,S);
 
 function crewPanel(){const ps=vis();if(ps.length<2)return '';
@@ -428,20 +426,20 @@ function wochenplan(){
   const nav=`<div class="wnav"><button type="button" class="ib" data-wb="-1" aria-label="Eine Woche zurück" ${ww<=WEEKS[1]?'disabled':''}>${arrow('M15 18l-6-6 6-6')}</button><b>${kw(lw)} und ${kw(ww)}</b><button type="button" class="ib" data-wb="1" aria-label="Eine Woche weiter" ${ww>=NOW+8?'disabled':''}>${arrow('M9 18l6-6-6-6')}</button></div>`;
   const pv=pviOf(wp,lw),pl=pv.pl||{},ist=pv.ist,can=lw<=NOW,np=FL.filter(([k])=>pl[k]!=null).length,done=ist?FL.filter(([k])=>pl[k]!=null&&(ist[k]||0)>=effPl(pl,ist,k)).length:0,vs=ist?.vs||{};
   const r1=FL.map(([k,t])=>{const a0=pl[k],a=effPl(pl,ist,k),b=ist?.[k],has=a!=null&&b!=null,ok=has&&b>=a,mv=vs[k]||0;
-    return `<div class="wr"><span>${esc(lab(k,t))}</span><span class="pv">${a0??'·'}${mv?`<br><span class="vsn">−${mv} versch.</span>`:''}</span>${can?`<input type="number" min="0" max="99999" inputmode="numeric" name="${esc(k)}" value="${esc(b??'')}" placeholder="0" aria-label="${esc(lab(k,t))} Ist">`:'<span class="pv">·</span>'}<span class="st ${has?(ok?'pos':'neg'):''}" aria-label="${has?(ok?'umgesetzt':'nicht ganz'):''}">${has?(ok?'✓':b-a):''}</span></div>`}).join('');
+    return `<div class="wr"><span>${esc(lab(k,t))}</span><span class="pv">${a0??'·'}${mv?`<br><span class="vsn">−${mv} versch.</span>`:''}</span>${can?`<input type="number" min="0" max="99999" inputmode="numeric" name="${esc(k)}" value="${esc(b??'')}" placeholder="0" aria-label="${esc(lab(k,t))} Ist">`:'<span class="pv">·</span>'}<span class="st ${has?(ok?'pos':'neg'):''}" aria-label="${has?(ok?'umgesetzt':'nicht ganz'):''}">${has?(ok?'✓':b-a):''}</span></div>${can?werRow(wp,k,t,ist?.wer,pl.wer):''}`}).join('');
   const c1=`<section class="panel wcard"><div class="wch"><div><small>Rückblick</small><h2>${kw(lw)}${lw===NOW?' (läuft)':''}</h2></div>${pv.pct!=null?`<span class="wpct ${pv.pct>=100?'pos':'neg'}">${pv.pct}&nbsp;%</span>`:''}</div>
     <p class="note" style="margin:0">${!np?`Für ${kw(lw)} gab es keinen Plan. Trag trotzdem ein, was passiert ist.`:ist?`<b>${done} von ${np}</b> Zielen umgesetzt.${pv.vs?` ${pv.vs} Einheiten verschoben (${esc(VSG[vs.gr]||'verschoben')}), die zählen nicht als verfehlt.`:''}`:'Was ist wirklich passiert? Trag das Ist ein.'}</p>
-    <form id="wi" class="wform"><div class="wr wh"><span></span><span>Plan</span><span>Ist</span><span></span></div>${r1}${can?`<details class="wvs"${vs.ei||vs.te||vs.be?' open':''}><summary><b>Verschoben, nicht verloren</b></summary><p>Termin verschoben, Beratung ausgefallen oder der Kunde unterschreibt später? Trag es hier ein. Es zählt nicht als verfehlt und wandert in die nächste Woche.</p><div class="vrow">${VSK.filter(k=>FL.some(([x])=>x===k)).map(k=>`<label>${esc(lab(k,FL.find(([x])=>x===k)[1]))}<input type="number" min="0" max="99999" inputmode="numeric" name="vs_${esc(k)}" value="${esc(vs[k]||'')}" placeholder="0"></label>`).join('')}</div><label>Grund<select name="vs_gr">${Object.entries(VSG).map(([k,v])=>`<option value="${esc(k)}"${vs.gr===k?' selected':''}>${v}</option>`).join('')}</select></label></details>${werBlock(wp,ist?.wer)}<button class="btn pri">Ist speichern</button>`:'<p class="note">Die Woche hat noch nicht angefangen.</p>'}</form></section>`;
+    <form id="wi" class="wform"><div class="wr wh"><span></span><span>Plan</span><span>Ist</span><span></span></div>${r1}${can?`<details class="wvs"${vs.ei||vs.te||vs.be?' open':''}><summary><b>Verschoben, nicht verloren</b></summary><p>Termin verschoben, Beratung ausgefallen oder der Kunde unterschreibt später? Trag es hier ein. Es zählt nicht als verfehlt und wandert in die nächste Woche.</p><div class="vrow">${VSK.filter(k=>FL.some(([x])=>x===k)).map(k=>`<label>${esc(lab(k,FL.find(([x])=>x===k)[1]))}<input type="number" min="0" max="99999" inputmode="numeric" name="vs_${esc(k)}" value="${esc(vs[k]||'')}" placeholder="0"></label>`).join('')}</div><label>Grund<select name="vs_gr">${Object.entries(VSG).map(([k,v])=>`<option value="${esc(k)}"${vs.gr===k?' selected':''}>${v}</option>`).join('')}</select></label></details><button class="btn pri">Ist speichern</button>`:'<p class="note">Die Woche hat noch nicht angefangen.</p>'}</form></section>`;
   const nx=PL(wp,ww)||{},prev=E(wp,lw)||{};
-  const r2=FL.map(([k,t])=>`<div class="wr w2"><span>${esc(lab(k,t))}</span><input type="number" min="0" max="99999" inputmode="numeric" name="${esc(k)}" value="${esc(nx[k]??'')}" placeholder="${prev[k]??(k==='ei'?zielE(p):0)}" aria-label="${esc(lab(k,t))} geplant"></div>`).join('');
+  const r2=FL.map(([k,t])=>`<div class="wr w2"><span>${esc(lab(k,t))}</span><input type="number" min="0" max="99999" inputmode="numeric" name="${esc(k)}" value="${esc(nx[k]??'')}" placeholder="${prev[k]??(k==='ei'?zielE(p):0)}" aria-label="${esc(lab(k,t))} geplant"></div>${werRow(wp,k,t,nx.wer)}`).join('');
   const c2=`<section class="panel wcard"><div class="wch"><div><small>Plan</small><h2>${kw(ww)}${ww===NOW?' (läuft)':''}</h2></div><span class="wpct ${PL(wp,ww)?'pos':'neg'}">${PL(wp,ww)?'geplant':'offen'}</span></div>
-    <p class="note" style="margin:0">Was nimmt sich ${p.id===me?'du dir':esc(first(p.name))} vor? Grau steht das Ist der Vorwoche.</p>${(()=>{const v=E(wp,lw)?.vs;if(!v||!(v.ei||v.te||v.be))return '';const parts=VSK.filter(k=>v[k]).map(k=>`${v[k]} ${k==='ei'?'Einheiten':k==='te'?(v[k]===1?'Termin':'Termine'):(v[k]===1?'Beratung':'Beratungen')}`);return `<p class="wcarry">Aus ${kw(lw)} verschoben: <b>${parts.join(', ')}</b>. Am besten gleich mit einplanen.</p>`})()}
+    <p class="note" style="margin:0">${p.id===me?'Was nimmst du dir':'Was nimmt sich '+esc(first(p.name))} vor? Grau steht das Ist der Vorwoche.</p>${(()=>{const v=E(wp,lw)?.vs;if(!v||!(v.ei||v.te||v.be))return '';const parts=VSK.filter(k=>v[k]).map(k=>`${v[k]} ${k==='ei'?'Einheiten':k==='te'?(v[k]===1?'Termin':'Termine'):(v[k]===1?'Beratung':'Beratungen')}`);return `<p class="wcarry">Aus ${kw(lw)} verschoben: <b>${parts.join(', ')}</b>. Am besten gleich mit einplanen.</p>`})()}
     <form id="wpn" class="wform"><div class="wr w2 wh"><span></span><span>Plan</span></div>${r2}<button class="btn pri">Plan speichern</button></form></section>`;
   const crew=!gsp&&ps.length>1?`<section class="panel wide wcrew"><h2>Deine Crew</h2><p class="note" style="margin-top:0">${kw(lw)}: geplant und umgesetzt. Rechts, ob ${kw(ww)} schon geplant ist. Tippe auf einen Namen.</p><div class="scroll"><table><thead><tr><th style="text-align:left">Partner</th><th>Einheiten Plan → Ist</th><th>Erreicht</th><th>Ziele umgesetzt</th><th>${kw(ww)} geplant</th></tr></thead><tbody>${ps.map(x=>{const v=pviOf(x.id,lw),L=v.pl||{},n=FL.filter(([k])=>L[k]!=null).length,dn=v.ist?FL.filter(([k])=>L[k]!=null&&(v.ist[k]||0)>=effPl(L,v.ist,k)).length:0,nxt=PL(x.id,ww)?.ei;
     return `<tr class="${x.id===wp?'on':''}"><td style="text-align:left"><button type="button" class="lnk" data-wsel="${esc(x.id)}" aria-current="${esc(x.id===wp)}">${esc(x.name)}</button></td><td>${L.ei??'·'} → ${v.ist?.ei??'·'}</td><td class="${v.pct==null?'':v.pct>=100?'pos':'neg'}">${v.pct==null?'·':v.pct+'&nbsp;%'}${v.vs?`<br><span class="vsn">${v.vs} verschoben</span>`:''}</td><td>${n?dn+' von '+n:'·'}</td><td>${nxt!=null?nxt:'<span class="neg">offen</span>'}</td></tr>`}).join('')}</tbody></table></div></section>`:'';
-  return gspBar()+`<div class="head"><div><h1>${gsp?'Wochenplan von '+esc(first(p.name)):'Wochenplan'}</h1><p class="sub">Kurz zurückschauen, dann die neue Woche planen. Eine Minute.</p></div><div class="wtop">${pSel}${gStart}${nav}</div></div>
+  return gspBar()+`<div class="head"><div><h1>${gsp?'Wochenplan von '+esc(first(p.name)):'Wochenplan'}</h1><p class="sub">Kurz zurückschauen, dann die neue Woche planen. Unter jede Zahl kannst du Namen tippen${wp===me?', neue landen in deiner Namensliste':''}.</p></div><div class="wtop">${pSel}${gStart}${nav}</div></div>
   ${Object.keys(S.plan?.[wp]||{}).length||Object.keys(S.e?.[wp]||{}).length?'':empty('Noch kein Plan. Leg deine erste Woche an.','<button type="button" class="btn pri" data-act="wfirst">Erste Woche planen</button>')}
-  <div class="wp3">${c1}${c2}</div>${crew}
+  <div class="wp3">${c1}${c2}</div>${werDl(wp)}${crew}
   ${gsp?'':`<details class="panel wmore"${OPEN()}><summary>Mehr: Monatsplanung und Kalender${isL()?', Kennzahlen einstellen':''}</summary><p><a class="btn" href="#umsatz">Umsatzplanung öffnen</a></p>${yearCal()}${isL()?posPanel():''}</details>`}`;
 }
 // Monatsplan auf Wochen herunterbrechen: echte Arbeitstage (Bayern), Termine vorn, Einheiten hinten, aufgerundet
@@ -1296,17 +1294,38 @@ document.addEventListener('pointerdown',e=>{const h=e.target.closest('[data-mmcd
     save();if(moved)setTimeout(()=>{render();requestAnimationFrame(mmLines);document.querySelector(`[data-mmcdrag="${card.dataset.mmcat}"]`)?.focus()},RM?0:210)};
   addEventListener('pointermove',mv);addEventListener('pointerup',up);addEventListener('pointercancel',up)});
 document.addEventListener('input',e=>{const t=e.target;if(!t.dataset.mmct)return;const c=mmCats(me).find(x=>x.k===t.dataset.mmct);if(c){c.t=t.value;save()}});
-// Namen an den Zahlen: erst „Ist speichern“ schreibt. Die Zahl steigt mit, eine höhere eigene Zahl bleibt stehen
+// Namen an den Zahlen: Enter, Komma oder Vorschlag übernimmt, erst „speichern“ schreibt. Die Zahl steigt mit, eine höhere eigene Zahl bleibt stehen
 const werN=(f,k,d)=>{const i=f.elements[k],n=f.querySelector(`[data-wnl="${k}"]`).children.length,v=+i.value||0;if(d>0?v<n:v===n+1)i.value=n};
-document.addEventListener('change',e=>{const t=e.target,k=t.dataset.wna,r=t.value;if(!k||!r)return;t.value='';const l=t.form.querySelector(`[data-wnl="${k}"]`);
-  if([...l.querySelectorAll('input')].some(i=>i.value===r))return;l.insertAdjacentHTML('beforeend',werChip(wp,k,r));werN(t.form,k,1)});
-document.addEventListener('click',e=>{const b=e.target.closest('[data-wnx]');if(!b)return;const f=b.form,k=b.dataset.wnx;b.remove();werN(f,k,-1);f.querySelector(`[data-wna="${k}"]`)?.focus()});
+const werPut=(f,k,r)=>{const l=f.querySelector(`[data-wnl="${k}"]`),nm=werName(wp,r).toLocaleLowerCase('de');
+  if([...l.querySelectorAll('input')].some(i=>i.value===r||(r[0]==='n'&&werName(wp,i.value).toLocaleLowerCase('de')===nm)))return;
+  f.dataset.d=1;f.querySelector(`[data-wnp="${k}"][data-r="${CSS.escape(r)}"]`)?.remove();l.insertAdjacentHTML('beforeend',werChip(wp,k,r));werN(f,k,1)};
+// Übernimmt getippte Namen. false: ein neuer Name, den hier nur der Partner selbst anlegen darf (fremde Namenslisten sind nur lesbar)
+function werTake(i,txt=i.value){
+  for(const p of txt.split(',')){const n=p.trim().replace(/\s+/g,' ').slice(0,80);if(!n)continue;
+    const hit=werAll(wp).find(([,t])=>t.toLocaleLowerCase('de')===n.toLocaleLowerCase('de'));
+    if(!hit&&wp!==me){toast(`„${n}“ steht nicht in der Namensliste von ${first(P(wp).name)}. Neue Namen kann nur ${first(P(wp).name)} selbst eintragen.`);return false}
+    werPut(i.form,i.dataset.wna,hit?hit[0]:'n:'+n)}
+  i.value='';return true}
+document.addEventListener('keydown',e=>{const t=e.target;if(e.key!=='Enter'||e.isComposing||!t.dataset?.wna)return;e.preventDefault();werTake(t)});
+document.addEventListener('input',e=>{const t=e.target,v=t.value;if(t.form?.id==='wi'||t.form?.id==='wpn')t.form.dataset.d=1;if(!t.dataset.wna)return;
+  if(v.includes(',')){const j=v.lastIndexOf(',');if(werTake(t,v.slice(0,j)))t.value=v.slice(j+1).trimStart()}
+  else if((!e.inputType||e.inputType==='insertReplacementText')&&werAll(wp).some(([,n])=>n===v))werTake(t)}); // Vorschlag angetippt
+document.addEventListener('click',e=>{const b=e.target.closest('[data-wnx],[data-wnp]');if(!b)return;const f=b.form,k=b.dataset.wnx||b.dataset.wnp;
+  if(b.dataset.wnp)werPut(f,k,b.dataset.r);else{b.remove();werN(f,k,-1);f.dataset.d=1}(f.querySelector(`[data-wnl="${k}"]`).lastElementChild||f.querySelector(`[data-wna="${k}"]`)).focus()});
+// Verweise aus dem Formular lesen; neue Namen landen im Kreis „Aus dem Wochenplan“ der eigenen Namensliste
+function werRead(f,old){const wer={...old},neu=new Map();
+  const id=n=>{const key=n.toLocaleLowerCase('de'),da=!neu.has(key)&&werAll(me).find(([,t])=>t.toLocaleLowerCase('de')===key);if(da)return da[0];if(!neu.has(key)){const CL=mmCats(me);if(!CL.some(c=>c.k==='wp'))CL.push({k:'wp',t:'Aus dem Wochenplan'});
+    const c={id:uid(),cat:'wp',n,tel:'',nt:'',st:'idee'};(MM()[me]||=[]).push(c);neu.set(key,'m:'+c.id)}return neu.get(key)};
+  for(const {k} of S.pos){const a=[...f.querySelectorAll(`[name="w_${k}"]`)].map(i=>i.value[0]==='n'?id(i.value.slice(2)):i.value);if(a.length)wer[k]=a;else delete wer[k]}
+  return {wer:Object.keys(wer).length?wer:undefined,txt:neu.size?`, ${neu.size===1?'ein neuer Name':neu.size+' neue Namen'} in deiner Namensliste`:''}}
 document.addEventListener('submit',e=>{const f=e.target;if(f.id!=='wi'&&f.id!=='wpn')return;e.preventDefault();
+  for(const i of f.querySelectorAll('[data-wna]'))if(!werTake(i)){i.focus();return} // noch nicht mit Enter bestätigte Namen mitnehmen
+  const nb=$(f.id==='wi'?'#wpn':'#wi'),back=()=>{if(nb?.dataset.d)$('#'+nb.id)?.replaceWith(nb)}; // Getipptes im Nachbarformular überlebt das Neuzeichnen
   const o={};for(const[k]of PFF())o[k]=Math.max(0,Math.round(+f.elements[k]?.value||0));const nm=first(P(wp).name);
-  if(f.id==='wpn'){((S.plan||={})[wp]||={})[ww]=o;if(E(wp,ww))E(wp,ww).pl=o.ei;save();render();toast(`Plan für ${kw(ww)} gespeichert`);return}
+  if(f.id==='wpn'){const w=werRead(f,PL(wp,ww)?.wer);if(w.wer)o.wer=w.wer;((S.plan||={})[wp]||={})[ww]=o;if(E(wp,ww))E(wp,ww).pl=o.ei;save();render();back();toast(`Plan für ${kw(ww)} gespeichert${w.txt}`);return}
   const lw=ww-1,old=E(wp,lw)||{},pl=pviOf(wp,lw).pl,vs={};for(const k of VSK){const x=Math.max(0,Math.round(+f.elements['vs_'+k]?.value||0));if(x)vs[k]=x}if(Object.keys(vs).length)vs.gr=f.elements.vs_gr?.value||'sonst';
-  const wer={...old.wer};for(const {k} of S.pos){const a=[...f.querySelectorAll(`[name="w_${k}"]`)].map(i=>i.value);if(a.length)wer[k]=a;else delete wer[k]}
-  (S.e[wp]||={})[lw]={...old,...o,wer:Object.keys(wer).length?wer:undefined,pl:pl?.ei??old.pl,vs:Object.keys(vs).length?vs:undefined};const ez=effPl(pl,{vs},'ei');save();render();toast(`Ist für ${kw(lw)} gespeichert`);
+  const w=werRead(f,old.wer);
+  (S.e[wp]||={})[lw]={...old,...o,wer:w.wer,pl:pl?.ei??old.pl,vs:Object.keys(vs).length?vs:undefined};const ez=effPl(pl,{vs},'ei');save();render();back();toast(`Ist für ${kw(lw)} gespeichert${w.txt}`);
   if(ez&&o.ei>=ez&&(o.ei>(old.ei||0)||(vs.ei||0)>(old.vs?.ei||0)))celebrate($('.wcard'),'Plan erreicht',`${nm}: ${o.ei} von ${ez} Einheiten in ${kw(lw)}${vs.ei?`, ${vs.ei} verschoben`:''}.`)});
 document.addEventListener('submit',e=>{const f=e.target;if(f.id!=='mmcadd')return;e.preventDefault();const t=f.elements.t.value.trim();if(!t)return;const c={k:'c'+Date.now().toString(36),t};mmCats(me).push(c);save();render();requestAnimationFrame(mmLines);
   const el=document.querySelector(`[data-mmcat="${c.k}"]`);if(el)pop(el,{from:'scale(.95)'});$('#mmc-new')?.focus();toast(`Kreis „${t}“ angelegt`)});
@@ -1382,7 +1401,7 @@ document.addEventListener('submit',e=>{
 
   else if(f.id==='mplan'){const o={};for(const[k]of PFF())o[k]=Math.max(0,Math.round(+v[k]||0));((S.mplan=S.mplan||{})[wp]=S.mplan[wp]||{})[wm]=o;save();render();toast(`Monatsplan ${monName(wm)} gespeichert`)}
   else if(f.id==='addpos'){const t=v.t.trim();if(t){S.pos.push({k:'x'+Date.now(),t,c:1});save();render();toast(`„${t}“ hinzugefügt`)}}
-  else if(f.id==='plan'){const o={};for(const[k]of PFF())o[k]=Math.max(0,Math.round(+v[k]||0));((S.plan=S.plan||{})[wp]=S.plan[wp]||{})[ww]=o;if(E(wp,ww))E(wp,ww).pl=o.ei;save();render();toast(ww>NOW?`Plan für ${kw(ww)} gespeichert`:`Plan für ${kw(ww)} gespeichert. Nach der Woche trägst du den Ist-Stand ein.`)}
+  else if(f.id==='plan'){const o={};for(const[k]of PFF())o[k]=Math.max(0,Math.round(+v[k]||0));if(PL(wp,ww)?.wer)o.wer=PL(wp,ww).wer;((S.plan=S.plan||{})[wp]=S.plan[wp]||{})[ww]=o;if(E(wp,ww))E(wp,ww).pl=o.ei;save();render();toast(ww>NOW?`Plan für ${kw(ww)} gespeichert`:`Plan für ${kw(ww)} gespeichert. Nach der Woche trägst du den Ist-Stand ein.`)}
   else if(f.id==='week'){const o={};for(const[k]of FF())o[k]=Math.max(0,Math.round(+v[k]||0));const old=E(wp,ww)||{},zz=zielE(P(wp)),ps=vis(),zc=ps.reduce((a,p)=>a+zielE(p),0),bef={ei:sum(ps,ww,'ei'),ab:sum(ps,ww,'ab')};
     (S.e[wp]=S.e[wp]||{})[ww]=o;if(WEEKS.includes(ww)){wk=ww;cmode='woche'}if(PL(wp,ww)||o.pl)wstep='vgl';save();render();toast(`${kw(ww)} für ${first(P(wp).name)} gespeichert`);
     const FL={ei:'eingereicht',ab:'abgerechnet'},el=$('.vglh')||$('#week')?.closest('.panel')||$('#app .panel'),C=((S.hz||={fok:['','',''],nz:''}).cel||={});

@@ -47,38 +47,42 @@ beforeAll(async () => {
   };
   await app.start({ client: cl, session: {} });
 });
-beforeEach(() => { app.go('cockpit'); app.go('woche'); });
+beforeEach(() => { app.go('cockpit'); app.go('woche'); if ($('#wp').value !== 'u1') change($('#wp'), 'u1'); });
 
 const change = (el, v) => { el.value = v; el.dispatchEvent(new Event('change', { bubbles: true })); };
-const pick = (k, v) => change($(`[data-wna="${k}"]`), v);
+const feld = (k, f = '#wi') => $(`${f} [data-wna="${k}"]`);
+const enter = (el) => el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+const pick = (k, name, f) => { const i = feld(k, f); i.value = name; enter(i); };
+const mm = () => app._S().mm.u1;
 const num = (k) => $(`#wi [name="${k}"]`);
 const chips = (k) => $$(`#wi [data-wnl="${k}"] [data-wnx]`);
 const submit = () => $('#wi').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
 const saved = () => Object.entries(app._S().e.u1).filter(([w]) => w !== '5' && w !== '6').map(([, v]) => v)[0];
-const values = () => [...$('[data-wna="te"]').options].map((o) => o.value).filter(Boolean).sort();
+const values = () => [...$('#wndl').options].map((o) => o.value).sort();
+const plan = () => $('#wpn').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
 
 describe('Namen im Wochenplan', () => {
   it('Auswahl: Leads und Namensliste, ohne Ideen, Doppelte, Anonymisierte und fremde Kontakte', () => {
-    expect(values()).toEqual(['l:l1', 'm:m1']);
+    expect(values()).toEqual(['Nora <b>Liste</b>', 'Vera Test']);
   });
   it('Name dazu zählt hoch, Entfernen zählt runter, eine höhere Zahl bleibt stehen', () => {
-    pick('te', 'l:l1');
+    pick('te', 'vera  test');
     expect(num('te').value).toBe('1');
-    pick('te', 'l:l1');
+    pick('te', 'vera  test');
     expect(chips('te')).toHaveLength(1);
-    pick('te', 'm:m1');
+    pick('te', 'Nora <b>Liste</b>');
     expect(num('te').value).toBe('2');
     chips('te')[0].click();
     expect(num('te').value).toBe('1');
     num('te').value = '5';
-    pick('te', 'l:l1');
+    pick('te', 'vera  test');
     expect(num('te').value).toBe('5');
     chips('te')[0].click();
     expect(num('te').value).toBe('5');
   });
   it('speichert nur Verweise, zeigt danach die Namen und entfernt sie wieder', () => {
-    pick('te', 'l:l1');
-    pick('te', 'm:m1');
+    pick('te', 'vera  test');
+    pick('te', 'Nora <b>Liste</b>');
     submit();
     expect(saved()).toMatchObject({ te: 2, wer: { te: ['l:l1', 'm:m1'] } });
     expect(JSON.stringify(saved())).not.toMatch(/Vera|Nora/);
@@ -90,7 +94,7 @@ describe('Namen im Wochenplan', () => {
     expect(saved().wer).toBeUndefined();
   });
   it('anonymisierter Lead zeigt keinen Namen mehr', () => {
-    pick('te', 'l:l1');
+    pick('te', 'vera  test');
     submit();
     const l = app._S().l.find((x) => x.id === 'l1');
     const old = { ...l };
@@ -106,6 +110,80 @@ describe('Namen im Wochenplan', () => {
   });
   it('beim Partner stehen dessen Kontakte zur Auswahl', () => {
     change($('#wp'), 'u2');
-    expect(values()).toEqual(['l:l2', 'm:p1']);
+    expect(values()).toEqual(['Kontakt von Paul', 'Lea Paulslead']);
+  });
+  it('neuer Name: ein Eintrag in der Namensliste, auch wenn er an zwei Zahlen steht, im Wochenplan nur der Verweis', () => {
+    const n = mm().length;
+    pick('te', 'Neu <i>Person</i>');
+    pick('et', 'neu <i>person</i>');
+    expect(mm()).toHaveLength(n); // erst speichern legt an
+    expect(chips('te').at(-1).textContent).toContain('neu');
+    submit();
+    expect(mm()).toHaveLength(n + 1);
+    const c = mm().at(-1);
+    expect(c).toMatchObject({ n: 'Neu <i>Person</i>', cat: 'wp', st: 'idee' });
+    expect(saved().wer.te.at(-1)).toBe('m:' + c.id);
+    expect(saved().wer.et).toEqual(['m:' + c.id]);
+    expect(JSON.stringify(saved())).not.toContain('Person');
+    expect($('#toast').textContent).toContain('ein neuer Name in deiner Namensliste');
+    app.go('mindmap');
+    expect($('#app').textContent).toContain('Aus dem Wochenplan');
+    expect($('#app').textContent).toContain('Neu <i>Person</i>');
+  });
+  it('getippt, aber nicht bestätigt: Speichern nimmt die Namen mit, mehrere mit Komma', () => {
+    const n = mm().length;
+    feld('be').value = 'Anna Eins, Bert Zwei, ';
+    submit();
+    expect(saved()).toMatchObject({ be: 2 });
+    expect(mm().slice(n).map((c) => c.n)).toEqual(['Anna Eins', 'Bert Zwei']);
+  });
+  it('ein angetippter Vorschlag zählt sofort, Weitertippen nicht', () => {
+    const i = feld('em');
+    i.value = 'Vera Test';
+    i.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText' }));
+    expect(chips('em')).toHaveLength(0);
+    i.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(chips('em')).toHaveLength(1);
+    expect(i.value).toBe('');
+  });
+  it('eingeplante Namen stehen im Rückblick zum Antippen bereit', () => {
+    pick('re', 'Vera Test', '#wpn');
+    plan();
+    const w = Object.keys(app._S().plan.u1)[0];
+    expect(app._S().plan.u1[w]).toMatchObject({ re: 1, wer: { re: ['l:l1'] } });
+    $('[data-wb="1"]').click();
+    const v = $('#wi [data-wnp="re"]');
+    if (v) { // Rückblick einer Woche, die schon begonnen hat
+      v.click();
+      expect(num('re').value).toBe('1');
+      expect(chips('re')).toHaveLength(1);
+      expect($('#wi [data-wnp="re"]')).toBeNull();
+    } else throw new Error('Vorschlag fehlt');
+    $('[data-wb="-1"]').click();
+  });
+  it('Plan speichern lässt Getipptes im Rückblick stehen, derselbe neue Name wird nur einmal angelegt', () => {
+    const n = mm().length;
+    num('ei').value = '12';
+    num('ei').dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText' }));
+    pick('em', 'Doppelt Neu');
+    pick('em', 'Doppelt Neu', '#wpn');
+    plan();
+    expect(num('ei').value).toBe('12');
+    expect(chips('em').at(-1).textContent).toContain('Doppelt Neu');
+    submit();
+    expect(saved().ei).toBe(12);
+    expect(mm()).toHaveLength(n + 1);
+  });
+  it('beim Partner: vorhandene Namen gehen, neue legt nur er selbst an', () => {
+    change($('#wp'), 'u2');
+    pick('te', 'Kontakt von Paul');
+    expect(chips('te')).toHaveLength(1);
+    pick('te', 'Ganz Neu');
+    expect(chips('te')).toHaveLength(1);
+    expect(feld('te').value).toBe('Ganz Neu'); // Getipptes geht nicht verloren
+    expect($('#toast').textContent).toContain('nur Paul selbst');
+    submit();
+    expect(app._S().e.u2).toBeUndefined(); // nicht still ohne den Namen speichern
+    expect(app._S().mm.u2).toHaveLength(1);
   });
 });
