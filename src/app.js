@@ -216,7 +216,7 @@ function mmCats(o){const d=MMC.map(([k,t])=>({k,t}));if(o!==me)return S.mmc?.[o]
 function mmLead(c,owner){
   const nm=c.n.trim().split(/\s+/),vn=nm[0]||c.n,nn=nm.slice(1).join(' ')||'',hist=[{st:'anfrage',d:TODAY}],tm=c.st==='termin';
   if(tm)hist.push({st:'termin',d:TODAY});
-  const n=new Date(),l={id:uid(),vn,nn,plz:'',anl:'Namensliste: '+(mmCats(owner).find(x=>x.k===c.cat)?.t||''),q:'nl',st:tm?'termin':'anfrage',hist,pt:owner,owner:me,tel:c.tel||'',mail:'',telOk:true,nf:0,nt:'Aus der Namensliste übernommen',
+  const n=new Date(),l={id:uid(),vn,nn,plz:'',anl:'Namensliste: '+(mmCats(owner).find(x=>x.k===c.cat)?.t||''),q:'nl',st:tm?'termin':'anfrage',hist,pt:owner,owner:me,tel:c.tel||'',mail:'',telOk:false,nf:0,nt:'Aus der Namensliste übernommen',
     no:c.nt?[{id:uid(),by:owner,d:TODAY,t:String(n.getHours()).padStart(2,'0')+':'+String(n.getMinutes()).padStart(2,'0'),x:c.nt}]:[]};
   if(tm){l.td=dAdd(TODAY,2);l.ts=1080}
   return l;
@@ -530,7 +530,9 @@ const myLeads=()=>isL()?S.l:S.l.filter(l=>vis().some(p=>p.id===l.pt));
 const mine=()=>myLeads().filter(l=>isL()?!l.pt||l.pt===me:l.pt===me);
 const slug=p=>first(p.name).toLowerCase().normalize('NFD').replace(/[^a-z]/g,'');
 const lName=l=>l.anon?'Übergebener Kunde':`${l.vn} ${l.nn}`;
-const lOpen=l=>!['gewonnen','verloren'].includes(l.st);
+const lOpen=l=>!l.anon&&!['gewonnen','verloren'].includes(l.st);
+// ein = Tag der bestätigten Einwilligung (Double-Opt-in). Ohne ein ist nichts hinterlegt, dann sagt auch telOk nichts aus
+const lNoTel=l=>!!l.ein&&!l.telOk;
 const reached=(l,st)=>l.hist.some(h=>(PO[h.st]??-1)>=PO[st]);
 const dShort=s=>{const d=new Date(s+'T00:00Z');return `${d.getUTCDate()}.${d.getUTCMonth()+1}.`};
 const pillC=st=>st==='gewonnen'?'won':['verloren','nerreicht','noshow'].includes(st)?'off':'';
@@ -546,7 +548,7 @@ function todos(ls){
     if(l.anon||l.ack===TODAY)continue;
     const c=l.hist.at(-1),ref=l.ack&&l.ack>c.d?l.ack:c.d,ag=dDiff(ref,TODAY),T=(k,t,hot,m)=>out.push({l,k,t,hot,m:m&&`Guten Tag ${l.vn} ${l.nn},\n\n${m}${sig}`});
     const tage=`${ag} ${ag===1?'Tag':'Tagen'}`;
-    if(l.st==='anfrage'){if(!l.pt)T('Zuteilen','Neue Anfrage, noch keinem Partner zugeteilt',ag>=1);else T('Erstkontakt',ag?`Seit ${tage} offen, am besten innerhalb von 24 Stunden melden`:'Heute eingegangen, am besten sofort melden',ag>=1,`vielen Dank für Ihre Anfrage zum Thema ${l.anl}. Wann passt Ihnen ein kurzes Telefonat von 10 Minuten? Ich richte mich gern nach Ihnen.`)}
+    if(l.st==='anfrage'){if(!l.pt)T('Zuteilen','Neue Anfrage, noch keinem Partner zugeteilt',ag>=1);else if(l.q==='nl'&&!l.ein)T('Erstkontakt','Aus der Namensliste, noch ohne Einwilligung',ag>=1);else T('Erstkontakt',ag?`Seit ${tage} offen, am besten innerhalb von 24 Stunden melden`:'Heute eingegangen, am besten sofort melden',ag>=1,`vielen Dank für Ihre Anfrage zum Thema ${l.anl}. Wann passt Ihnen ein kurzes Telefonat von 10 Minuten? Ich richte mich gern nach Ihnen.`)}
     else if(l.st==='vorqualifiziert'&&ag>=1)T('Termin vereinbaren',`Seit ${tage} vorqualifiziert, noch ohne Termin`,ag>=3,`danke für Ihre Antworten. Ich hätte zwei Zeiten für ein Gespräch: [Zeit 1] oder [Zeit 2]. Was passt Ihnen besser?`);
     else if(l.st==='termin'&&l.td){const dd=dDiff(TODAY,l.td);
       if(dd===0||dd===1)T('Terminerinnerung',`Termin ${dd?'morgen':'heute'}, ${hm(l.ts)} Uhr`,false,`ich freue mich auf unseren Termin ${dd?'morgen':'heute'} um ${hm(l.ts)} Uhr. Falls etwas dazwischenkommt, geben Sie mir einfach kurz Bescheid.`);
@@ -578,8 +580,8 @@ function leads(){
   const det=x?`<section class="panel pdet"><div class="ch"><h2>${esc(lName(x))}</h2><span class="pill ${esc(pillC(x.st))}">${PSN[x.st]}</span></div>
     <p>${esc(x.anl)} · ${esc(LQ[x.q]||x.q)} · seit ${dShort(x.hist[0].d)}${x.pt?` · ${esc(P(x.pt)?.name||'')}`:''}</p>
     ${x.anon?`<p class="note">${x.anon===true?'Die Kontaktdaten wurden nach Ablauf der Frist automatisch gelöscht':`Am ${dShort(x.anon)} an die DVAG übergeben. Kontaktdaten sind hier gelöscht`}, die Zahlen bleiben für den Report.</p>`
-    :`<p>${x.telOk&&x.tel?`<a href="tel:${esc(x.tel.replace(/\s/g,''))}">${esc(x.tel)}</a>`:'Telefon nicht erlaubt'} · <a href="mailto:${esc(x.mail)}">${esc(x.mail)}</a> · PLZ ${esc(x.plz)}</p>
-    <p class="note">Einwilligung per E-Mail bestätigt am ${dShort(x.hist[0].d)} (Double-Opt-in)${x.telOk?', Telefon erlaubt':', nur E-Mail'}.</p>${x.nt?`<p class="note">${esc(x.nt)}</p>`:''}
+    :`<p>${[lNoTel(x)?'Telefon nicht erlaubt':x.tel?`<a href="tel:${esc(x.tel.replace(/\s/g,''))}">${esc(x.tel)}</a>`:'Keine Telefonnummer',x.mail&&`<a href="mailto:${esc(x.mail)}">${esc(x.mail)}</a>`,x.plz&&'PLZ '+esc(x.plz)].filter(Boolean).join(' · ')}</p>
+    <p class="note">${x.ein?`Einwilligung per E-Mail bestätigt am ${dShort(x.ein)} (Double-Opt-in)${x.telOk?', Telefon erlaubt':', nur E-Mail'}.`:'Keine Einwilligung hinterlegt. Hol dir erst das Einverständnis, bevor du per Telefon, Nachricht oder E-Mail wirbst.'}</p>${x.nt?`<p class="note">${esc(x.nt)}</p>`:''}
     ${x.st==='termin'&&x.td?`<p><b>Termin:</b> ${dLbl(x.td)}, ${hm(x.ts)} Uhr</p>`:''}
     <div class="tact">${nx?`<button type="button" class="btn pri" data-pst="${esc(x.id)},${esc(nx)}">Weiter: ${PSN[nx]}</button>`:''}${x.st==='termin'?`<button type="button" class="btn" data-pst="${esc(x.id)},noshow">Nicht erschienen</button>`:''}<label class="sr" for="pss">Phase</label><select id="pss" class="pss" data-pss="${esc(x.id)}">${opts(PST,x.st)}</select></div>
     ${isL()?`<div class="field" style="margin-top:12px;max-width:18em"><label for="plp">Partner</label><select id="plp" data-lp="${esc(x.id)}">${opts([['','nicht zugeteilt'],...S.p.filter(p=>p.aktiv).map(p=>[p.id,p.name])],x.pt||'')}</select></div>`:''}
@@ -590,12 +592,12 @@ function leads(){
       <p class="note">Keine Gesundheitsdaten oder Vertragsnummern. Bei der Übergabe an die DVAG werden die Notizen mit gelöscht.</p></div>`}
     <ol class="phist" aria-label="Verlauf">${x.hist.map(h=>`<li>${PSN[h.st]}<small>${dShort(h.d)}</small></li>`).join('')}</ol></section>`:'';
   const row=l=>`<button type="button" class="prow2${psel===l.id?' on':''}" data-psel="${esc(l.id)}" aria-expanded="${esc(psel===l.id)}"><span><b>${esc(lName(l))}</b><small>${esc(l.anl)} · ${esc(LQ[l.q]||l.q)} · ${dShort(l.hist[0].d)}${l.no?.length?` · ${l.no.length} ${l.no.length===1?'Notiz':'Notizen'}`:''}</small></span><span class="pill ${esc(pillC(l.st))}">${PSN[l.st]}</span><small>${l.pt?esc(first(P(l.pt)?.name||'')):'offen'}</small></button>`;
-  const tdo=td.map(o=>`<li class="${o.hot?'hot':''}"><span class="k">${o.k}</span><div><b>${esc(o.l.vn+' '+o.l.nn)}</b> <small>${esc(o.l.anl)}</small><br><small>${esc(o.t)}${o.m&&!o.l.telOk?' · nur E-Mail erlaubt':''}</small>${o.l.no?.length?`<small class="plast">Notiz: ${esc(o.l.no.at(-1).x)}</small>`:''}</div><div class="tact"><button type="button" class="btn" data-psel="${esc(o.l.id)}">Öffnen</button>${o.m?`<button type="button" class="btn" data-tmsg="${esc(o.l.id)}">Text kopieren</button>`:''}<button type="button" class="btn ghost" data-tdo="${esc(o.l.id)}">Erledigt</button></div></li>`).join('');
+  const tdo=td.map(o=>`<li class="${o.hot?'hot':''}"><span class="k">${o.k}</span><div><b>${esc(o.l.vn+' '+o.l.nn)}</b> <small>${esc(o.l.anl)}</small><br><small>${esc(o.t)}${o.m&&lNoTel(o.l)?' · nur E-Mail erlaubt':''}</small>${o.l.no?.length?`<small class="plast">Notiz: ${esc(o.l.no.at(-1).x)}</small>`:''}</div><div class="tact"><button type="button" class="btn" data-psel="${esc(o.l.id)}">Öffnen</button>${o.m?`<button type="button" class="btn" data-tmsg="${esc(o.l.id)}">Text kopieren</button>`:''}<button type="button" class="btn ghost" data-tdo="${esc(o.l.id)}">Erledigt</button></div></li>`).join('');
   return `<div class="head"><div><h1>${open.length} offene Leads</h1><p class="sub">${td.length+ownT().length} heute zu tun · ${q}&nbsp;% der Leads bekommen einen Termin · ${cnt('gewonnen')} gewonnen</p></div></div>
   ${ls.length?'':empty('Noch keine Leads. Hol dir den ersten aus deiner Namensliste.','<button type="button" class="btn pri" data-go2="mindmap">Zur Namensliste</button>')}
   <div class="cols tpage"><div>${det}<section class="panel ptab${det?' wide':''}"><h2>Pipeline</h2><div class="pbar" role="group" aria-label="Phase filtern">${[['offen','Offen'],...PST.filter(([k])=>!ARC.includes(k)&&(cnt(k)||pf===k)),['archiv','Archiv'],['alle','Alle']].map(([k,n])=>`<button type="button" class="chip${pf===k?' on':''}" data-pf="${esc(k)}" aria-pressed="${esc(pf===k)}">${n}<b>${cnt(k)}</b></button>`).join('')}</div>
     ${list.length?`<div class="plist">${list.map(row).join('')}</div>`:'<p class="note">In dieser Phase gerade niemand.</p>'}
-    <p class="note">Nur mit Einwilligung. Verloren, nicht erreicht und nicht erschienen werden nach 6 Monaten gelöscht, gewonnene direkt nach der Übergabe.</p></section></div>
+    <p class="note">Wirb nur bei Personen, die eingewilligt haben. Verloren, nicht erreicht und nicht erschienen werden nach 6 Monaten gelöscht, gewonnene direkt nach der Übergabe.</p></section></div>
   <aside><section class="panel todo"><h2>Heute zu tun</h2>${ownBlock('l')}${td.length?`<ul class="tlist">${tdo}</ul>`:(ownT().length?'':'<p class="note">Alles erledigt. Stark.</p>')}${team>0?`<p class="note">Dazu ${team} Aufgaben bei deinen Partnern. Die sehen sie in ihrer Ansicht.</p>`:''}</section>
   ${PILOT?'':`<details class="panel wmore"><summary>${isL()?'Empfehlungslinks':'Dein Empfehlungslink'}</summary><ul class="links miss">${(isL()?S.p.filter(p=>p.aktiv):[P(me)]).map(p=>`<li><span>${esc(p.name)}<br><code>rocketcrew.de/beratung/?von=${slug(p)}</code></span><button type="button" class="btn" data-link="${esc(slug(p))}">Kopieren</button></li>`).join('')}</ul></details>`}</aside></div>`;
 }
@@ -671,7 +673,7 @@ function bwSlots(n,min=30){
 function azLead(st,slot){
   const g=azG(),[vn,nn]=NM[S.l.length%NM.length],hist=[{st:'anfrage',d:TODAY}];
   if(slot)hist.push({st:'vorqualifiziert',d:TODAY},{st:'termin',d:TODAY});
-  const l={id:uid(),vn,nn,plz:'91257',anl:g.anl,q:'meta',st,hist,pt:slot?me:null,tel:'0170 0000099',mail:vn.toLowerCase()+'@beispiel.de',telOk:true,nf:0,nt:slot?'Über das Anfragesystem gebucht':'Passt laut Vorqualifizierung nicht, Infomaterial ist raus'};
+  const l={id:uid(),vn,nn,plz:'91257',anl:g.anl,q:'meta',st,hist,pt:slot?me:null,tel:'0170 0000099',mail:vn.toLowerCase()+'@beispiel.de',telOk:true,ein:TODAY,nf:0,nt:slot?'Über das Anfragesystem gebucht':'Passt laut Vorqualifizierung nicht, Infomaterial ist raus'};
   if(slot){l.td=slot.d;l.ts=slot.s;S.t.push({id:uid(),von:me,an:[],art:'Eigener Termin',titel:'Erstgespräch '+g.prod,d:slot.d,s:slot.s,min:30,ort:'Telefon',notiz:'Über das Anfragesystem gebucht',r:{[me]:'ja'},vs:{}})}
   S.l.push(l);azc.lid=l.id;save();
 }
@@ -1401,7 +1403,7 @@ addEventListener('hashchange',()=>{const h=location.hash.slice(1);if(R[h]&&h!==c
 const ID=/^[\w-]{1,80}$/,DAY=/^\d{4}-\d{2}-\d{2}$/,HHMM=/^\d{1,2}:\d{2}$/,MONK=/^\d{4}-\d{2}$/;
 const okId=v=>typeof v==='string'&&ID.test(v),okDay=v=>typeof v==='string'&&DAY.test(v);
 const num=v=>Number.isFinite(+v)?+v:0,numN=v=>v==null||v===''?null:num(v),str=v=>v==null?'':String(v);
-const idOr=v=>okId(v)?v:null,dayOr=v=>okDay(v)?v:undefined;
+const idOr=v=>okId(v)?v:null,dayOr=v=>okDay(v)?v:undefined,realDay=v=>{const t=okDay(v)?Date.parse(v+'T00:00Z'):NaN;return !isNaN(t)&&new Date(t).toISOString().startsWith(v)?v:undefined}; // 31.02. ist kein Tag
 function numData(o){const r={};if(!o||typeof o!=='object')return r;
   for(const k in o){if(!ID.test(k))continue;
     if(k==='vs'){const v=o.vs||{},x={};for(const q of VSK)if(v[q]!=null)x[q]=num(v[q]);if(Object.keys(x).length)x.gr=VSG[v.gr]?v.gr:'sonst';r.vs=x}
@@ -1424,7 +1426,7 @@ function clean(S){
     const hist=(Array.isArray(l.hist)?l.hist:[]).filter(h=>PSK.has(h?.st)&&okDay(h.d)).map(h=>({st:h.st,d:h.d}));
     const st=PSK.has(l.st)?l.st:'anfrage';if(!hist.length)hist.push({st,d:TODAY});
     return {...l,vn:str(l.vn),nn:str(l.nn),plz:str(l.plz),anl:str(l.anl),q:str(l.q),tel:str(l.tel),mail:str(l.mail),nt:str(l.nt),st,hist,
-      pt:idOr(l.pt),owner:idOr(l.owner),td:dayOr(l.td),ts:num(l.ts),nf:num(l.nf),ack:dayOr(l.ack),anon:l.anon===true?true:dayOr(l.anon),telOk:!!l.telOk,no:notes(l.no)}});drop('Leads',n,S.l.length);
+      pt:idOr(l.pt),owner:idOr(l.owner),td:dayOr(l.td),ts:num(l.ts),nf:num(l.nf),ack:dayOr(l.ack),anon:l.anon===true?true:dayOr(l.anon),telOk:!!l.telOk,ein:realDay(l.ein),no:notes(l.no)}});drop('Leads',n,S.l.length);
   S.own=S.own.filter(o=>okId(o.id)&&okId(o.by)&&okDay(o.d)).map(o=>({id:o.id,by:o.by,t:str(o.t),d:o.d,done:!!o.done}));
   n=S.t.length;S.t=S.t.filter(t=>okId(t.id)&&okId(t.von)&&okDay(t.d)).map(t=>{
     const r={},vs={};for(const k in t.r||{})if(okId(k)&&RS[t.r[k]])r[k]=t.r[k];
