@@ -517,6 +517,9 @@ nav .navm{cursor:pointer}
 .wvs h3{margin:0;font-size:14px}.wvs p{margin:0;font-size:12.5px;color:var(--mut)}
 .wvs .vrow{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.wvs label{display:grid;gap:3px;font-size:12px;color:var(--mut);font-weight:600}
 .wvs input,.wvs select{min-height:40px;text-align:center}.wvs select{text-align:left}
+.wnm a{color:inherit;text-decoration:underline}
+.wnr{display:grid;gap:6px;margin-top:12px;padding-top:10px;border-top:1px solid var(--line)}.wnl{display:flex;flex-wrap:wrap;gap:6px}.wnl:empty{display:none}
+.wform .wnl .chip{margin:0;display:inline-flex;align-items:center;gap:8px;max-width:100%;padding:6px 14px;text-align:left;overflow-wrap:anywhere}
 .vsn{font-size:12px;color:var(--mut);font-weight:600}
 .wcarry{font-size:13px;padding:8px 12px;border-radius:12px;background:color-mix(in srgb,var(--acc) 10%,transparent);border:1px solid color-mix(in srgb,var(--acc) 30%,transparent)}
 /* Lange deutsche Wörter brechen sauber um statt über den Rand zu laufen */

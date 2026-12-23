@@ -377,6 +377,19 @@ function posPanel(){
 // Verschobenes zählt nicht als verfehlt: Messlatte = Plan minus verschoben
 const VSK=['ei','te','be'],VSG={termin:'Termin verschoben',beratung:'Beratung ausgefallen',kunde:'Kunde unterschreibt später',sonst:'Anderer Grund'};
 const effPl=C.effPl;
+// Wer zu einer Zahl gehört: nur Verweise auf Leads (l:) und Namensliste (m:), nie der Name selbst
+const WER=/^[lm]:[\w-]{1,80}$/;
+const werLead=id=>S.l.find(l=>l.id===id&&!l.anon);
+const werName=(o,r)=>{const id=r.slice(2),l=werLead(id);return (r[0]==='l'?l&&lName(l).trim():(S.mm?.[o]||[]).find(c=>c.id===id)?.n)||'Kontakt gelöscht'};
+function werOpts(o){
+  const by=(a,b)=>a[1].localeCompare(b[1],'de'),L=S.l.filter(l=>!l.anon&&(l.pt||l.owner)===o).map(l=>['l:'+l.id,lName(l)]).sort(by),
+    M=(S.mm?.[o]||[]).filter(c=>c.cat!=='ide'&&c.n&&!(c.pl&&werLead(c.pl))).map(c=>['m:'+c.id,c.n]).sort(by);
+  return [['Pipeline',L],['Namensliste',M]].filter(([,a])=>a.length).map(([t,a])=>`<optgroup label="${t}">${opts(a)}</optgroup>`).join('')}
+const werChip=(o,k,r)=>`<button type="button" class="chip" data-wnx="${esc(k)}" aria-label="${esc(werName(o,r))} entfernen">${esc(werName(o,r))}<span aria-hidden="true">×</span><input type="hidden" name="w_${esc(k)}" value="${esc(r)}"></button>`;
+function werBlock(o,wer){
+  const op=werOpts(o),any=Object.values(wer||{}).some(a=>a.length);
+  return `<details class="wvs wnm"${any?' open':''}><summary><b>Wer zählt dazu?</b></summary><p>${op?'Wähl die Personen aus Pipeline oder Namensliste, die Zahl oben zählt mit. Fehlt jemand? Dann erst in die <a href="#mindmap">Namensliste</a> eintragen.':'Noch keine Kontakte zur Auswahl. Trag sie zuerst in die <a href="#mindmap">Namensliste</a> ein.'}</p>
+  ${op||any?S.pos.map(({k,t})=>`<div class="wnr"><label for="wn-${esc(k)}">${esc(t)}</label><div class="wnl" data-wnl="${esc(k)}">${(wer?.[k]||[]).map(r=>werChip(o,k,r)).join('')}</div>${op?`<select id="wn-${esc(k)}" data-wna="${esc(k)}"><option value="">Name dazu</option>${op}</select>`:''}</div>`).join(''):''}</details>`}
 const pviOf=(id,w)=>C.pviOf(id,w,S);
 
 function crewPanel(){const ps=vis();if(ps.length<2)return '';
@@ -415,7 +428,7 @@ function wochenplan(){
     return `<div class="wr"><span>${esc(lab(k,t))}</span><span class="pv">${a0??'·'}${mv?`<br><span class="vsn">−${mv} versch.</span>`:''}</span>${can?`<input type="number" min="0" max="99999" inputmode="numeric" name="${esc(k)}" value="${esc(b??'')}" placeholder="0" aria-label="${esc(lab(k,t))} Ist">`:'<span class="pv">·</span>'}<span class="st ${has?(ok?'pos':'neg'):''}" aria-label="${has?(ok?'umgesetzt':'nicht ganz'):''}">${has?(ok?'✓':b-a):''}</span></div>`}).join('');
   const c1=`<section class="panel wcard"><div class="wch"><div><small>Rückblick</small><h2>${kw(lw)}${lw===NOW?' (läuft)':''}</h2></div>${pv.pct!=null?`<span class="wpct ${pv.pct>=100?'pos':'neg'}">${pv.pct}&nbsp;%</span>`:''}</div>
     <p class="note" style="margin:0">${!np?`Für ${kw(lw)} gab es keinen Plan. Trag trotzdem ein, was passiert ist.`:ist?`<b>${done} von ${np}</b> Zielen umgesetzt.${pv.vs?` ${pv.vs} Einheiten verschoben (${esc(VSG[vs.gr]||'verschoben')}), die zählen nicht als verfehlt.`:''}`:'Was ist wirklich passiert? Trag das Ist ein.'}</p>
-    <form id="wi" class="wform"><div class="wr wh"><span></span><span>Plan</span><span>Ist</span><span></span></div>${r1}${can?`<details class="wvs"${vs.ei||vs.te||vs.be?' open':''}><summary><b>Verschoben, nicht verloren</b></summary><p>Termin verschoben, Beratung ausgefallen oder der Kunde unterschreibt später? Trag es hier ein. Es zählt nicht als verfehlt und wandert in die nächste Woche.</p><div class="vrow">${VSK.filter(k=>FL.some(([x])=>x===k)).map(k=>`<label>${esc(lab(k,FL.find(([x])=>x===k)[1]))}<input type="number" min="0" max="99999" inputmode="numeric" name="vs_${esc(k)}" value="${esc(vs[k]||'')}" placeholder="0"></label>`).join('')}</div><label>Grund<select name="vs_gr">${Object.entries(VSG).map(([k,v])=>`<option value="${esc(k)}"${vs.gr===k?' selected':''}>${v}</option>`).join('')}</select></label></details><button class="btn pri">Ist speichern</button>`:'<p class="note">Die Woche hat noch nicht angefangen.</p>'}</form></section>`;
+    <form id="wi" class="wform"><div class="wr wh"><span></span><span>Plan</span><span>Ist</span><span></span></div>${r1}${can?`<details class="wvs"${vs.ei||vs.te||vs.be?' open':''}><summary><b>Verschoben, nicht verloren</b></summary><p>Termin verschoben, Beratung ausgefallen oder der Kunde unterschreibt später? Trag es hier ein. Es zählt nicht als verfehlt und wandert in die nächste Woche.</p><div class="vrow">${VSK.filter(k=>FL.some(([x])=>x===k)).map(k=>`<label>${esc(lab(k,FL.find(([x])=>x===k)[1]))}<input type="number" min="0" max="99999" inputmode="numeric" name="vs_${esc(k)}" value="${esc(vs[k]||'')}" placeholder="0"></label>`).join('')}</div><label>Grund<select name="vs_gr">${Object.entries(VSG).map(([k,v])=>`<option value="${esc(k)}"${vs.gr===k?' selected':''}>${v}</option>`).join('')}</select></label></details>${werBlock(wp,ist?.wer)}<button class="btn pri">Ist speichern</button>`:'<p class="note">Die Woche hat noch nicht angefangen.</p>'}</form></section>`;
   const nx=PL(wp,ww)||{},prev=E(wp,lw)||{};
   const r2=FL.map(([k,t])=>`<div class="wr w2"><span>${esc(lab(k,t))}</span><input type="number" min="0" max="99999" inputmode="numeric" name="${esc(k)}" value="${esc(nx[k]??'')}" placeholder="${prev[k]??(k==='ei'?zielE(p):0)}" aria-label="${esc(lab(k,t))} geplant"></div>`).join('');
   const c2=`<section class="panel wcard"><div class="wch"><div><small>Plan</small><h2>${kw(ww)}${ww===NOW?' (läuft)':''}</h2></div><span class="wpct ${PL(wp,ww)?'pos':'neg'}">${PL(wp,ww)?'geplant':'offen'}</span></div>
@@ -1279,11 +1292,17 @@ document.addEventListener('pointerdown',e=>{const h=e.target.closest('[data-mmcd
     save();if(moved)setTimeout(()=>{render();requestAnimationFrame(mmLines);document.querySelector(`[data-mmcdrag="${card.dataset.mmcat}"]`)?.focus()},RM?0:210)};
   addEventListener('pointermove',mv);addEventListener('pointerup',up);addEventListener('pointercancel',up)});
 document.addEventListener('input',e=>{const t=e.target;if(!t.dataset.mmct)return;const c=mmCats(me).find(x=>x.k===t.dataset.mmct);if(c){c.t=t.value;save()}});
+// Namen an den Zahlen: erst „Ist speichern“ schreibt. Die Zahl steigt mit, eine höhere eigene Zahl bleibt stehen
+const werN=(f,k,d)=>{const i=f.elements[k],n=f.querySelector(`[data-wnl="${k}"]`).children.length,v=+i.value||0;if(d>0?v<n:v===n+1)i.value=n};
+document.addEventListener('change',e=>{const t=e.target,k=t.dataset.wna,r=t.value;if(!k||!r)return;t.value='';const l=t.form.querySelector(`[data-wnl="${k}"]`);
+  if([...l.querySelectorAll('input')].some(i=>i.value===r))return;l.insertAdjacentHTML('beforeend',werChip(wp,k,r));werN(t.form,k,1)});
+document.addEventListener('click',e=>{const b=e.target.closest('[data-wnx]');if(!b)return;const f=b.form,k=b.dataset.wnx;b.remove();werN(f,k,-1);f.querySelector(`[data-wna="${k}"]`)?.focus()});
 document.addEventListener('submit',e=>{const f=e.target;if(f.id!=='wi'&&f.id!=='wpn')return;e.preventDefault();
   const o={};for(const[k]of PFF())o[k]=Math.max(0,Math.round(+f.elements[k]?.value||0));const nm=first(P(wp).name);
   if(f.id==='wpn'){((S.plan||={})[wp]||={})[ww]=o;if(E(wp,ww))E(wp,ww).pl=o.ei;save();render();toast(`Plan für ${kw(ww)} gespeichert`);return}
   const lw=ww-1,old=E(wp,lw)||{},pl=pviOf(wp,lw).pl,vs={};for(const k of VSK){const x=Math.max(0,Math.round(+f.elements['vs_'+k]?.value||0));if(x)vs[k]=x}if(Object.keys(vs).length)vs.gr=f.elements.vs_gr?.value||'sonst';
-  (S.e[wp]||={})[lw]={...old,...o,pl:pl?.ei??old.pl,vs:Object.keys(vs).length?vs:undefined};const ez=effPl(pl,{vs},'ei');save();render();toast(`Ist für ${kw(lw)} gespeichert`);
+  const wer={...old.wer};for(const {k} of S.pos){const a=[...f.querySelectorAll(`[name="w_${k}"]`)].map(i=>i.value);if(a.length)wer[k]=a;else delete wer[k]}
+  (S.e[wp]||={})[lw]={...old,...o,wer:Object.keys(wer).length?wer:undefined,pl:pl?.ei??old.pl,vs:Object.keys(vs).length?vs:undefined};const ez=effPl(pl,{vs},'ei');save();render();toast(`Ist für ${kw(lw)} gespeichert`);
   if(ez&&o.ei>=ez&&(o.ei>(old.ei||0)||(vs.ei||0)>(old.vs?.ei||0)))celebrate($('.wcard'),'Plan erreicht',`${nm}: ${o.ei} von ${ez} Einheiten in ${kw(lw)}${vs.ei?`, ${vs.ei} verschoben`:''}.`)});
 document.addEventListener('submit',e=>{const f=e.target;if(f.id!=='mmcadd')return;e.preventDefault();const t=f.elements.t.value.trim();if(!t)return;const c={k:'c'+Date.now().toString(36),t};mmCats(me).push(c);save();render();requestAnimationFrame(mmLines);
   const el=document.querySelector(`[data-mmcat="${c.k}"]`);if(el)pop(el,{from:'scale(.95)'});$('#mmc-new')?.focus();toast(`Kreis „${t}“ angelegt`)});
@@ -1407,6 +1426,7 @@ const idOr=v=>okId(v)?v:null,dayOr=v=>okDay(v)?v:undefined,realDay=v=>{const t=o
 function numData(o){const r={};if(!o||typeof o!=='object')return r;
   for(const k in o){if(!ID.test(k))continue;
     if(k==='vs'){const v=o.vs||{},x={};for(const q of VSK)if(v[q]!=null)x[q]=num(v[q]);if(Object.keys(x).length)x.gr=VSG[v.gr]?v.gr:'sonst';r.vs=x}
+    else if(k==='wer'){const x={};for(const q in Object(o.wer)){const a=Array.isArray(o.wer[q])&&ID.test(q)?[...new Set(o.wer[q].filter(v=>typeof v==='string'&&WER.test(v)))]:[];if(a.length)x[q]=a}if(Object.keys(x).length)r.wer=x}
     else r[k]=num(o[k])}
   return r}
 const keep=o=>Object.fromEntries(Object.entries(o||{}).filter(([m])=>okId(m))); // nur gültige Mitglieds-Schlüssel
