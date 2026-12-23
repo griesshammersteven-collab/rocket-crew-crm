@@ -84,6 +84,20 @@ describe('Lesezugang', () => {
     expect(store.save).not.toHaveBeenCalled();
   });
 
+  it('Cockpit mit Wochenziel zeichnet einmal und bleibt nicht hängen', async () => {
+    await boot('v1');
+    let n = 0;
+    const o = new MutationObserver(() => { if (++n > 20) throw new Error('Endlosschleife'); });
+    o.observe($('#app'), { childList: true });
+    const real = globalThis.queueMicrotask; let q = 0; // eine Endlosschleife aus Microtasks käme sonst nie zum Ende
+    globalThis.queueMicrotask = (f) => { if (++q < 50) real(f); };
+    app.go('struktur'); app.go('cockpit');
+    await tick();
+    globalThis.queueMicrotask = real; o.disconnect();
+    expect(q).toBe(0);
+    expect($('#toast').textContent).not.toContain('Nur Lesezugang'); // nur ansehen löst keine Meldung aus
+  });
+
   it('gibt keine Datensicherung heraus', async () => {
     await boot('v1');
     const url = vi.fn(() => 'blob:x'); URL.createObjectURL = url; URL.revokeObjectURL = () => {};

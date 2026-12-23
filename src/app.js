@@ -73,8 +73,8 @@ let setup=null,tid=null,tname='',padd=false,ask=null,stOn=false;
 // Speichern geht an die Speicherschicht (entprellt, nur Unterschiede); vor dem Laden passiert nichts
 // Lesezugang (Rolle viewer): zeigt die Ansicht der Gruppenleitung. RO ist der geladene Stand als JSON, sonst null.
 // Schreiben sperrt die Datenbank (0012). Hier wird nur der alte Stand wieder gezeigt, statt „gespeichert“ zu behaupten.
-let RO=null;const ROT='Nur Lesezugang: Es wurde nichts geändert.';
-const save=()=>{if(!ready)return;if(RO===null)return storeSave();queueMicrotask(()=>{if(RO===null)return;S=JSON.parse(RO);render();toast(ROT)})};
+let RO=null,roBack=false;const ROT='Nur Lesezugang: Es wurde nichts geändert.';
+const save=()=>{if(!ready)return;if(RO===null)return storeSave();if(!roBack)queueMicrotask(()=>{if(RO===null)return;S=JSON.parse(RO);roBack=true;try{render()}finally{roBack=false}toast(ROT)})};
 let UPL=[]; // Führungskraft-Kette aus members_public: Namen der Upline außerhalb des eigenen Baums
 const P=id=>S.p.find(x=>x.id===id);
 const PN=id=>P(id)||UPL.find(x=>x.id===id);
@@ -1214,7 +1214,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-cwi],[data
 // Ziel erreicht: Goldregen aus der Karte, Karte leuchtet kurz auf, Zahl hüpft. Ohne Bewegung nur Leuchten und Hinweis.
 // Wochen- bzw. Monatsziel der Einheiten: feiern, sobald es überschritten wird. Bereits erreichte Zeiträume feiern nicht nach.
 function goalCheck(r){
-  if(r!=='cockpit')return;
+  if(r!=='cockpit'||RO!==null)return; // merkt sich den Zielstand bei jedem Zeichnen: beim Lesezugang sonst endlos
   const ps=vis(),ws=per(),n=ws.length||1,z=ps.reduce((a,p)=>a+zielE(p),0)*n;if(!z)return;
   S.hz||={fok:['','',''],nz:''};const C=(S.hz.cel||={});let hit=null;
   for(const [f,lb] of [['ei','eingereicht'],['ab','abgerechnet']]){const v=sumP(ps,ws,f),k=`${me}|${ws.join(',')}${f==='ei'?'':'|ab'}`;
