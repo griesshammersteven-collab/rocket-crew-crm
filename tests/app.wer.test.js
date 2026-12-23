@@ -7,15 +7,16 @@ import path from 'node:path';
 let team;
 vi.mock('../src/store.js', () => ({
   load: vi.fn(async () => structuredClone(team)),
-  init: vi.fn(), save: vi.fn(), flush: vi.fn(async () => {}), onStatus: vi.fn(), lastError: vi.fn(() => null),
+  init: vi.fn(), save: vi.fn(), mark: vi.fn(), flush: vi.fn(async () => {}), onStatus: vi.fn(), lastError: vi.fn(() => null),
 }));
+const store = await import('../src/store.js');
 const { TODAY } = await import('../src/time.js');
 const D = TODAY();
 const html = fs.readFileSync(path.join(process.cwd(), 'index.html'), 'utf8').replace(/<script[\s\S]*?<\/script>/g, '');
 const mem = (id, name, fk, role) => ({ id, name, stufe: null, fk, role, aktiv: true, seit: null, verd: 0, folgeSoll: 0, folgeIst: 0, mail: null });
 const lead = (o) => ({ vn: 'Vera', nn: 'Test', plz: '', anl: 'x', q: 'web', st: 'anfrage', pt: 'u1', owner: 'u1', tel: '', mail: '', telOk: false, nf: 0, nt: '', hist: [{ st: 'anfrage', d: D }], no: [], ...o });
 
-let app;
+let app, cl, start, antwort; // antwort: was der Server auf namensliste_dazu liefert
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
 beforeAll(async () => {
@@ -31,7 +32,7 @@ beforeAll(async () => {
     plan: {}, mplan: {}, refl: {}, urlaub: {}, own: [], t: [], mmc: {}, tset: {},
     mm: {
       u1: [
-        { id: 'm1', cat: 'fam', n: 'Nora <b>Liste</b>', tel: '', nt: '', st: 'idee' },
+        { id: 'm1', cat: 'fam', n: 'Nora <b>Liste</b>', tel: '', nt: '', st: 'idee', vl: true },
         { id: 'm2', cat: 'ide', n: 'Nur eine Idee', tel: '', nt: '', st: 'idee' },
         { id: 'm3', cat: 'fam', n: 'Vera Test', tel: '', nt: '', st: 'idee', pl: 'l1' },
       ],
@@ -41,11 +42,12 @@ beforeAll(async () => {
   };
   document.documentElement.innerHTML = html.replace(/^[\s\S]*?<html[^>]*>/, '').replace(/<\/html>[\s\S]*$/, '');
   app = await import('../src/app.js');
-  const cl = {
-    rpc: vi.fn(async (fn) => (fn === 'me' ? { data: [{ team_id: 't1', id: 'u1' }], error: null } : { error: null })),
+  cl = {
+    rpc: vi.fn(async (fn, a) => (fn === 'me' ? { data: [{ team_id: 't1', id: 'u1' }], error: null } : fn === 'namensliste_dazu' ? antwort(a) : { error: null })),
     from: () => { const q = { eq: () => q, then: (r) => r({ data: [{ id: 'da' }], error: null }) }; return { select: () => q }; },
   };
   await app.start({ client: cl, session: {} });
+  start = { mark: [...store.mark.mock.calls], save: store.save.mock.calls.length }; // vor jedem Test leert vitest die Aufzeichnung
 });
 beforeEach(() => { app.go('cockpit'); app.go('woche'); if ($('#wp').value !== 'u1') change($('#wp'), 'u1'); });
 
@@ -62,6 +64,11 @@ const values = () => [...$('#wndl').options].map((o) => o.value).sort();
 const plan = () => $('#wpn').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
 
 describe('Namen im Wochenplan', () => {
+  it('von der Leitung eingetragene Namen werden beim Start einmal als geladen zurückgeschrieben', () => {
+    expect(start.mark).toEqual([['mindmaps', 'u1']]);
+    expect(start.save).toBeGreaterThan(0);
+    expect(JSON.stringify(mm())).not.toContain('vl');
+  });
   it('Auswahl: Leads und Namensliste, ohne Ideen, Doppelte, Anonymisierte und fremde Kontakte', () => {
     expect(values()).toEqual(['Nora <b>Liste</b>', 'Vera Test']);
   });
@@ -174,16 +181,29 @@ describe('Namen im Wochenplan', () => {
     expect(saved().ei).toBe(12);
     expect(mm()).toHaveLength(n + 1);
   });
-  it('beim Partner: vorhandene Namen gehen, neue legt nur er selbst an', () => {
+  it('beim Partner legt die Gruppenleitung neue Namen über den Server an, gespeichert wird erst danach', async () => {
     change($('#wp'), 'u2');
     pick('te', 'Kontakt von Paul');
     expect(chips('te')).toHaveLength(1);
     pick('te', 'Ganz Neu');
-    expect(chips('te')).toHaveLength(1);
-    expect(feld('te').value).toBe('Ganz Neu'); // Getipptes geht nicht verloren
-    expect($('#toast').textContent).toContain('nur Paul selbst');
-    submit();
-    expect(app._S().e.u2).toBeUndefined(); // nicht still ohne den Namen speichern
-    expect(app._S().mm.u2).toHaveLength(1);
+    pick('et', 'ganz neu');
+    expect(chips('te')).toHaveLength(2);
+    const warte = () => new Promise((r) => setTimeout(r, 5));
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    antwort = () => ({ data: null, error: { message: 'kaputt' } });
+    submit(); await warte();
+    expect(app._S().e.u2).toBeUndefined(); // Fehler: nichts halb speichern, Getipptes bleibt stehen
+    expect(chips('te')).toHaveLength(2);
+    expect($('#toast').textContent).toContain('Bitte nochmal');
+    expect($('#wi .btn.pri').disabled).toBe(false);
+
+    antwort = ({ p_names }) => ({ error: null, data: { cats: [{ k: 'wp', t: 'Aus dem Wochenplan' }], items: [...app._S().mm.u2, ...p_names.map((n) => ({ id: 'neu1', cat: 'wp', n, tel: '', nt: '', st: 'idee', vl: true }))] } });
+    cl.rpc.mockClear(); store.mark.mockClear();
+    submit(); await warte();
+    expect(cl.rpc.mock.calls).toEqual([['namensliste_dazu', { p_member: 'u2', p_names: ['Ganz Neu'] }]]); // einmal, obwohl an zwei Zahlen
+    expect(Object.values(app._S().e.u2)[0].wer).toEqual({ te: ['m:p1', 'm:neu1'], et: ['m:neu1'] });
+    expect(app._S().mm.u2).toHaveLength(2);
+    expect(store.mark).toHaveBeenCalledWith('mindmaps', 'u2', true); // die fremde Liste schreibt nie die Speicherschicht
+    expect($('#toast').textContent).toContain('ein neuer Name in der Namensliste von Paul');
   });
 });

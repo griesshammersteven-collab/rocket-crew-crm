@@ -2,7 +2,7 @@ const $=s=>document.querySelector(s);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 import { dIso, monthKey, weekOf, kw, weeksOf, NOW as nowW, TODAY as todayIso } from './time.js';
 import * as C from './calc.js';
-import { load, init, save as storeSave, flush, onStatus, lastError } from './store.js';
+import { load, init, save as storeSave, mark, flush, onStatus, lastError } from './store.js';
 import { downloadIcs } from './ics.js';
 import { memberAdmin, pwAdd, pwBox, clearPw, PWHINT } from './auth.js';
 import { DS_HTML } from './datenschutz.js';
@@ -437,7 +437,7 @@ function wochenplan(){
     <form id="wpn" class="wform"><div class="wr w2 wh"><span></span><span>Plan</span></div>${r2}<button class="btn pri">Plan speichern</button></form></section>`;
   const crew=!gsp&&ps.length>1?`<section class="panel wide wcrew"><h2>Deine Crew</h2><p class="note" style="margin-top:0">${kw(lw)}: geplant und umgesetzt. Rechts, ob ${kw(ww)} schon geplant ist. Tippe auf einen Namen.</p><div class="scroll"><table><thead><tr><th style="text-align:left">Partner</th><th>Einheiten Plan → Ist</th><th>Erreicht</th><th>Ziele umgesetzt</th><th>${kw(ww)} geplant</th></tr></thead><tbody>${ps.map(x=>{const v=pviOf(x.id,lw),L=v.pl||{},n=FL.filter(([k])=>L[k]!=null).length,dn=v.ist?FL.filter(([k])=>L[k]!=null&&(v.ist[k]||0)>=effPl(L,v.ist,k)).length:0,nxt=PL(x.id,ww)?.ei;
     return `<tr class="${x.id===wp?'on':''}"><td style="text-align:left"><button type="button" class="lnk" data-wsel="${esc(x.id)}" aria-current="${esc(x.id===wp)}">${esc(x.name)}</button></td><td>${L.ei??'·'} → ${v.ist?.ei??'·'}</td><td class="${v.pct==null?'':v.pct>=100?'pos':'neg'}">${v.pct==null?'·':v.pct+'&nbsp;%'}${v.vs?`<br><span class="vsn">${v.vs} verschoben</span>`:''}</td><td>${n?dn+' von '+n:'·'}</td><td>${nxt!=null?nxt:'<span class="neg">offen</span>'}</td></tr>`}).join('')}</tbody></table></div></section>`:'';
-  return gspBar()+`<div class="head"><div><h1>${gsp?'Wochenplan von '+esc(first(p.name)):'Wochenplan'}</h1><p class="sub">Kurz zurückschauen, dann die neue Woche planen. Unter jede Zahl kannst du Namen tippen${wp===me?', neue landen in deiner Namensliste':''}.</p></div><div class="wtop">${pSel}${gStart}${nav}</div></div>
+  return gspBar()+`<div class="head"><div><h1>${gsp?'Wochenplan von '+esc(first(p.name)):'Wochenplan'}</h1><p class="sub">Kurz zurückschauen, dann die neue Woche planen. Unter jede Zahl kannst du Namen tippen${wp===me?', neue landen in deiner Namensliste':isL()?', neue landen in der Namensliste von '+esc(first(p.name)):''}.</p></div><div class="wtop">${pSel}${gStart}${nav}</div></div>
   ${Object.keys(S.plan?.[wp]||{}).length||Object.keys(S.e?.[wp]||{}).length?'':empty('Noch kein Plan. Leg deine erste Woche an.','<button type="button" class="btn pri" data-act="wfirst">Erste Woche planen</button>')}
   <div class="wp3">${c1}${c2}</div>${werDl(wp)}${crew}
   ${gsp?'':`<details class="panel wmore"${OPEN()}><summary>Mehr: Monatsplanung und Kalender${isL()?', Kennzahlen einstellen':''}</summary><p><a class="btn" href="#umsatz">Umsatzplanung öffnen</a></p>${yearCal()}${isL()?posPanel():''}</details>`}`;
@@ -1303,7 +1303,7 @@ const werPut=(f,k,r)=>{const l=f.querySelector(`[data-wnl="${k}"]`),nm=werName(w
 function werTake(i,txt=i.value){
   for(const p of txt.split(',')){const n=p.trim().replace(/\s+/g,' ').slice(0,80);if(!n)continue;
     const hit=werAll(wp).find(([,t])=>t.toLocaleLowerCase('de')===n.toLocaleLowerCase('de'));
-    if(!hit&&wp!==me){toast(`„${n}“ steht nicht in der Namensliste von ${first(P(wp).name)}. Neue Namen kann nur ${first(P(wp).name)} selbst eintragen.`);return false}
+    if(!hit&&wp!==me&&!isL()){toast(`„${n}“ steht nicht in der Namensliste von ${first(P(wp).name)}. Neue Namen kann nur ${first(P(wp).name)} selbst eintragen.`);return false}
     werPut(i.form,i.dataset.wna,hit?hit[0]:'n:'+n)}
   i.value='';return true}
 document.addEventListener('keydown',e=>{const t=e.target;if(e.key!=='Enter'||e.isComposing||!t.dataset?.wna)return;e.preventDefault();werTake(t)});
@@ -1314,12 +1314,24 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-wnx],[data
   if(b.dataset.wnp)werPut(f,k,b.dataset.r);else{b.remove();werN(f,k,-1);f.dataset.d=1}(f.querySelector(`[data-wnl="${k}"]`).lastElementChild||f.querySelector(`[data-wna="${k}"]`)).focus()});
 // Verweise aus dem Formular lesen; neue Namen landen im Kreis „Aus dem Wochenplan“ der eigenen Namensliste
 function werRead(f,old){const wer={...old},neu=new Map();
-  const id=n=>{const key=n.toLocaleLowerCase('de'),da=!neu.has(key)&&werAll(me).find(([,t])=>t.toLocaleLowerCase('de')===key);if(da)return da[0];if(!neu.has(key)){const CL=mmCats(me);if(!CL.some(c=>c.k==='wp'))CL.push({k:'wp',t:'Aus dem Wochenplan'});
+  const id=n=>{const key=n.toLocaleLowerCase('de'),da=!neu.has(key)&&werAll(wp).find(([,t])=>t.toLocaleLowerCase('de')===key);if(da)return da[0];if(!neu.has(key)){const CL=mmCats(me);if(!CL.some(c=>c.k==='wp'))CL.push({k:'wp',t:'Aus dem Wochenplan'});
     const c={id:uid(),cat:'wp',n,tel:'',nt:'',st:'idee'};(MM()[me]||=[]).push(c);neu.set(key,'m:'+c.id)}return neu.get(key)};
   for(const {k} of S.pos){const a=[...f.querySelectorAll(`[name="w_${k}"]`)].map(i=>i.value[0]==='n'?id(i.value.slice(2)):i.value);if(a.length)wer[k]=a;else delete wer[k]}
-  return {wer:Object.keys(wer).length?wer:undefined,txt:neu.size?`, ${neu.size===1?'ein neuer Name':neu.size+' neue Namen'} in deiner Namensliste`:''}}
+  const n=neu.size||+f.dataset.neu||0;
+  return {wer:Object.keys(wer).length?wer:undefined,txt:n?`, ${n===1?'ein neuer Name':n+' neue Namen'} in ${wp===me?'deiner Namensliste':'der Namensliste von '+first(P(wp).name)}`:''}}
+// Neue Namen beim Partner: der Server fügt sie an (nur Gruppenleitung, nur hinzufügen), danach wird das Formular normal gespeichert
+const werNeu=f=>wp===me?[]:[...new Map([...f.querySelectorAll('[name^="w_"]')].filter(i=>i.value[0]==='n').map(i=>i.value.slice(2)).filter(n=>!werAll(wp).some(([,t])=>t.toLocaleLowerCase('de')===n.toLocaleLowerCase('de'))).reverse().map(n=>[n.toLocaleLowerCase('de'),n])).values()].reverse(); // erste Schreibweise zählt
+async function werFremd(f,ns){const o=wp,b=f.querySelector('.btn.pri');if(b.disabled)return;b.disabled=true;
+  try{const {data,error}=await client.rpc('namensliste_dazu',{p_member:o,p_names:ns});if(error)throw error;
+    MM()[o]=mmIn(data.items);(S.mmc||={})[o]=mmcIn(data.cats);mark('mindmaps',o,true);
+    if(!f.isConnected||wp!==o)return; // inzwischen woanders: die Namen stehen in der Liste
+    if(werNeu(f).some(n=>ns.includes(n)))throw new Error('Name fehlt nach dem Anlegen');
+    f.dataset.neu=ns.length;b.disabled=false;f.requestSubmit()}
+  catch(x){console.error('namensliste_dazu',x);toast('Die neuen Namen wurden nicht gespeichert. Bitte nochmal.')}
+  finally{b.disabled=false}}
 document.addEventListener('submit',e=>{const f=e.target;if(f.id!=='wi'&&f.id!=='wpn')return;e.preventDefault();
   for(const i of f.querySelectorAll('[data-wna]'))if(!werTake(i)){i.focus();return} // noch nicht mit Enter bestätigte Namen mitnehmen
+  const ns=werNeu(f);if(ns.length){if(RO!==null)return toast(ROT);return void werFremd(f,ns)}
   const nb=$(f.id==='wi'?'#wpn':'#wi'),back=()=>{if(nb?.dataset.d)$('#'+nb.id)?.replaceWith(nb)}; // Getipptes im Nachbarformular überlebt das Neuzeichnen
   const o={};for(const[k]of PFF())o[k]=Math.max(0,Math.round(+f.elements[k]?.value||0));const nm=first(P(wp).name);
   if(f.id==='wpn'){const w=werRead(f,PL(wp,ww)?.wer);if(w.wer)o.wer=w.wer;((S.plan||={})[wp]||={})[ww]=o;if(E(wp,ww))E(wp,ww).pl=o.ei;save();render();back();toast(`Plan für ${kw(ww)} gespeichert${w.txt}`);return}
@@ -1455,6 +1467,8 @@ function numData(o){const r={};if(!o||typeof o!=='object')return r;
 const keep=o=>Object.fromEntries(Object.entries(o||{}).filter(([m])=>okId(m))); // nur gültige Mitglieds-Schlüssel
 const byMember=(o,f)=>{const r={};for(const m in o||{})if(okId(m)){r[m]={};for(const k in o[m])r[m][k]=f(o[m][k],k)}return r};
 function notes(a){return (Array.isArray(a)?a:[]).filter(n=>okId(n?.id)&&okDay(n.d)).map(n=>({id:n.id,by:idOr(n.by),d:n.d,t:HHMM.test(str(n.t))?n.t:'',x:str(n.x)}))}
+const mmcIn=a=>(Array.isArray(a)?a:[]).filter(c=>okId(c?.k)).map(c=>({k:c.k,t:str(c.t)}));
+const mmIn=a=>(Array.isArray(a)?a:[]).filter(c=>okId(c?.id)&&okId(c.cat)).map(c=>({id:c.id,cat:c.cat,n:str(c.n),tel:c.tel==null?null:str(c.tel),nt:str(c.nt),st:MMS[c.st]?c.st:'idee',...(okId(c.pl)?{pl:c.pl}:{})}));
 function clean(S){
   const drop=(n,a,b)=>{if(a!==b)console.warn(`${a-b} ${n} mit ungültigen Feldern ausgeblendet`)};
   let n=S.p.length;S.p=S.p.filter(p=>okId(p.id)&&(p.fk==null||okId(p.fk))).map(p=>({...p,name:str(p.name),mail:p.mail==null?null:str(p.mail),stufe:idOr(p.stufe),role:p.role==='leader'?'leader':'partner',aktiv:p.aktiv!==false,seit:numN(p.seit),verd:num(p.verd),folgeSoll:num(p.folgeSoll),folgeIst:num(p.folgeIst),...(p.zielE!=null?{zielE:num(p.zielE)}:{})}));drop('Mitglieder',n,S.p.length);
@@ -1475,8 +1489,8 @@ function clean(S){
     const r={},vs={};for(const k in t.r||{})if(okId(k)&&RS[t.r[k]])r[k]=t.r[k];
     for(const k in t.vs||{})if(okId(k)&&okDay(t.vs[k]?.d))vs[k]={d:t.vs[k].d,s:num(t.vs[k].s)};
     return {...t,an:(Array.isArray(t.an)?t.an:[]).filter(okId),art:str(t.art),titel:str(t.titel),ort:str(t.ort),notiz:str(t.notiz),s:num(t.s),min:num(t.min)||60,r,vs,no:notes(t.no)}});drop('Termine',n,S.t.length);
-  S.mmc=keep(S.mmc);for(const m in S.mmc)S.mmc[m]=(Array.isArray(S.mmc[m])?S.mmc[m]:[]).filter(c=>okId(c?.k)).map(c=>({k:c.k,t:str(c.t)}));
-  S.mm=keep(S.mm);for(const m in S.mm)S.mm[m]=(Array.isArray(S.mm[m])?S.mm[m]:[]).filter(c=>okId(c?.id)&&okId(c.cat)).map(c=>({id:c.id,cat:c.cat,n:str(c.n),tel:c.tel==null?null:str(c.tel),nt:str(c.nt),st:MMS[c.st]?c.st:'idee',...(okId(c.pl)?{pl:c.pl}:{})}));
+  S.mmc=keep(S.mmc);for(const m in S.mmc)S.mmc[m]=mmcIn(S.mmc[m]);
+  S.mm=keep(S.mm);for(const m in S.mm)S.mm[m]=mmIn(S.mm[m]);
 }
 
 // ---------- Start: echte Daten statt Demo ----------
@@ -1552,6 +1566,7 @@ export async function start({client:c,session}){
   const ich=viewer?loaded.p.find(p=>isRoot(p)&&p.aktiv)?.id:row.id;
   if(viewer&&!ich)throw new Error('Das Team hat keine aktive Gruppenleitung.');
   if(ich!==me||viewer!==(RO!==null)){setup=null;clearPw()} // anderer Nutzer: nichts vom vorigen übernehmen
+  const vl=!viewer&&Array.isArray(loaded.mm?.[ich])&&loaded.mm[ich].some(c=>c?.vl); // neue Namen von der Gruppenleitung
   RO=null;S=loaded;clean(S);me=ich;tid=row.team_id;UPL=(up.data||[]).filter(u=>okId(u.id)).map(u=>({id:u.id,name:str(u.name)}));
   const mrow=P(me);if(!mrow)throw new Error('Eigene Mitgliederzeile fehlt.');
   // Standardwerte vor dem Schnappschuss: werden erst geschrieben, wenn jemand sie ändert
@@ -1563,6 +1578,7 @@ export async function start({client:c,session}){
   init({client:c,team_id:row.team_id,me,role:isRoot(mrow)&&!viewer?'leader':'partner',getS:()=>S}); // leader nur Wurzel-Leitung
   if(viewer)RO=JSON.stringify(S);
   ready=true;
+  if(vl){mark('mindmaps',me);save()} // als geladen zurückschreiben, ab jetzt kann man sie löschen (0013)
   // Wurzel-Leader allein im Team: Einrichtung. Bleibt offen, auch wenn in Schritt 3 Partner dazukommen.
   if(!viewer&&isRoot(mrow)&&S.p.length===1&&!setup){setup={step:1};cur='einrichtung';try{history.replaceState(null,'','#einrichtung')}catch(e){}
     try{const t=await c.from('teams').select('name').eq('id',tid);tname=str(t.data?.[0]?.name)}catch(e){tname=''}}

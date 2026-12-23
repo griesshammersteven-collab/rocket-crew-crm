@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { load, toRows, diff, init, save, onStatus, lastError } from '../src/store.js';
+import { load, toRows, diff, init, save, mark, onStatus, lastError } from '../src/store.js';
 
 const ctx = { team_id: 'T1', me: 'L', role: 'leader' };
 
@@ -323,5 +323,24 @@ describe('Rollen (RLS-Review)', () => {
   it('Lead behält owner wie geladen', () => {
     const S = mkS(); S.l[0].owner = 'L';
     expect(toRows(S, { ...ctx, me: 'p1' }).get('leads').get('leads|T1|l1').owner).toBe('L');
+  });
+});
+
+describe('mark', () => {
+  it('known: vom Server geschriebene fremde Namensliste wird nicht noch einmal geschrieben; ohne known wird die Zeile sicher geschrieben', async () => {
+    vi.useFakeTimers();
+    try {
+      const S = mkS(), up = [];
+      const ok = async () => ({ error: null });
+      const client = { from: (t) => ({ upsert: async (r) => { up.push([t, r.map((x) => x.member)]); return { error: null }; }, update: () => ({ match: ok }), delete: () => ({ match: ok }) }) };
+      init({ client, ...ctx, getS: () => S });
+      S.mm.p1 = [{ id: 'n1', cat: 'wp', n: 'Neu' }];
+      mark('mindmaps', 'p1', true);
+      save(); await vi.advanceTimersByTimeAsync(1000);
+      expect(up).toEqual([]);
+      mark('mindmaps', 'L');
+      save(); await vi.advanceTimersByTimeAsync(1000);
+      expect(up).toEqual([['mindmaps', ['L']]]);
+    } finally { vi.useRealTimers(); }
   });
 });

@@ -162,6 +162,12 @@ export function save() {
   timer = setTimeout(flush, 400);
 }
 
+// Eine Zeile gilt als schon gespeichert (known: der Server hat sie selbst geschrieben) oder wird beim nächsten save() sicher geschrieben
+export function mark(t, id, known) {
+  const k = [t, ctx.team_id, id].join('|'), r = toRows(ctx.getS(), ctx).get(t).get(k);
+  if (known && r) snap.get(t).set(k, r); else snap.get(t).delete(k);
+}
+
 let lastErr = null;
 export const lastError = () => lastErr;
 // Wiederholbar (Queue bleibt, 'offline'): geworfene Fehler, Status 0 (Safari: "Load failed"), 401 (JWT abgelaufen), 408, 429, 5xx.
