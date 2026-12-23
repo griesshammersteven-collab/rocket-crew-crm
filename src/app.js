@@ -71,7 +71,10 @@ let tw=NOW,tsel=null,tvo=null;
 // Einrichtung: setup läuft, bis der Leader auf Fertig tippt; tid/tname = Team; padd/ask = Formular und Bestätigung auf der Crew-Seite
 let setup=null,tid=null,tname='',padd=false,ask=null,stOn=false;
 // Speichern geht an die Speicherschicht (entprellt, nur Unterschiede); vor dem Laden passiert nichts
-const save=()=>{if(ready)storeSave()};
+// Lesezugang (Rolle viewer): zeigt die Ansicht der Gruppenleitung. RO ist der geladene Stand als JSON, sonst null.
+// Schreiben sperrt die Datenbank (0012). Hier wird nur der alte Stand wieder gezeigt, statt „gespeichert“ zu behaupten.
+let RO=null;const ROT='Nur Lesezugang: Es wurde nichts geändert.';
+const save=()=>{if(!ready)return;if(RO===null)return storeSave();queueMicrotask(()=>{if(RO===null)return;S=JSON.parse(RO);render();toast(ROT)})};
 let UPL=[]; // Führungskraft-Kette aus members_public: Namen der Upline außerhalb des eigenen Baums
 const P=id=>S.p.find(x=>x.id===id);
 const PN=id=>P(id)||UPL.find(x=>x.id===id);
@@ -1128,13 +1131,14 @@ function einrichtung(){
 const BK=()=>`${LSK}-backup:${me}`,BKH=()=>`${LSK}-backup-aus:${me}`; // pro Mitglied: geteilte Browser
 const ls=(k,v)=>{try{return v===undefined?localStorage.getItem(k):localStorage.setItem(k,v)}catch(e){return null}};
 function backup(){
-  if(!S)return;clock();const f=`rocket-crew-sicherung-${TODAY}.json`;
+  if(!S)return;if(RO!==null)return toast('Mit dem Lesezugang gibt es keine Sicherung.');clock();const f=`rocket-crew-sicherung-${TODAY}.json`;
   const u=URL.createObjectURL(new Blob([JSON.stringify({app:'Rocket Crew CRM',version:1,erstellt:TODAY,team:tid,mitglied:me,daten:S},null,2)],{type:'application/json'}));
   const a=document.createElement('a');a.href=u;a.download=f;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),1000); // sofort freigeben bricht den Download in manchen Browsern ab
   ls(BK(),TODAY);if(cur==='cockpit'){render();focusMain()}toast(`Gesichert als ${f}. Leg die Datei an einem sicheren Ort ab. Bewahre die Datei sicher auf und lösche alte Sicherungen.`);
 }
 // Montags, wenn die letzte Sicherung fehlt oder älter als 6 Tage ist; Ausblenden gilt für den Tag
 function bakHint(){
+  if(RO!==null)return '';
   const last=ls(BK());if(new Date(TODAY+'T00:00Z').getUTCDay()!==1||ls(BKH())===TODAY||(last&&dDiff(last,TODAY)<=6))return '';
   return `<section class="panel bak"><p>Montag ist Sicherungstag. Lade dir einmal deine Daten herunter. Bewahre die Datei sicher auf und lösche alte Sicherungen.</p><div class="tact"><button type="button" class="btn pri" data-act="backup">Jetzt sichern</button><button type="button" class="btn ghost" data-act="bakhide">Ausblenden</button></div></section>`;
 }
@@ -1171,7 +1175,7 @@ function render(){
   const r=R[cur]&&(cur!=='einrichtung'||(setup&&isL()))?cur:'cockpit';
   if(lastR&&r!==lastR){clearPw();padd=false;ask=null} // Startpasswörter nur, solange die Ansicht offen ist
   ro.disconnect();
-  $('#app').innerHTML=R[r]();
+  $('#app').innerHTML=(RO===null?'':`<p class="rob"><b>Lesezugang.</b> Du siehst das Team wie ${esc(P(me)?.name||'die Gruppenleitung')}, kannst aber nichts ändern. Termine, Aufgaben und Rechner sind persönlich und hier leer.</p>`)+R[r]();
   if(r!==lastR)enter(r);
   goalCheck(r);
   if(r==='mindmap')requestAnimationFrame(mmLines);
@@ -1397,14 +1401,14 @@ let dsg='gold';try{dsg=localStorage.getItem(LSK+'-design')||'gold'}catch(e){}
 function applyDesign(k){const d=DESIGNS[k]||DESIGNS.gold,r=document.documentElement;dsg=DESIGNS[k]?k:'gold';
   r.classList.toggle('light',!!d.light);r.style.setProperty('--acc',d.acc);r.style.setProperty('--bg',d.bg);
   r.style.setProperty('--glow1',rgba(d.acc,d.light?.22:.3));r.style.setProperty('--glow2',rgba(d.g2,d.light?.35:.25));
-  $('meta[name=theme-color]').content=d.bg;try{localStorage.setItem(LSK+'-design',dsg)}catch(e){}if(S&&S.dsg!==dsg){S.dsg=dsg;save()}
+  $('meta[name=theme-color]').content=d.bg;try{localStorage.setItem(LSK+'-design',dsg)}catch(e){}if(S&&RO===null&&S.dsg!==dsg){S.dsg=dsg;save()}
   const g=$('#dsg-g');if(g)g.innerHTML=Object.entries(DESIGNS).map(([key,v])=>`<button type="button" class="dtile ${key===dsg?'on':''}" data-dsg="${esc(key)}" aria-pressed="${esc(key===dsg)}"><i style="background:radial-gradient(80% 90% at 20% 10%,${esc(rgba(v.acc,.55))},transparent 70%),radial-gradient(70% 80% at 100% 60%,${esc(rgba(v.g2,.5))},transparent 70%),${esc(v.bg)}"></i>${v.n}</button>`).join('');}
 applyDesign(dsg);
 // Zwei Stile zum Vergleichen: Agentur (ruhige Flächen) und Jahresplaner (Glas)
 const STY={ag:['Agentur','ruhige Flächen, Körnung'],jp:['Jahresplaner','Glas-Optik, leuchtend']};
 let sty='ag';try{sty=localStorage.getItem(LSK+'-stil')||'ag'}catch(e){}
 function applyStyle(k){sty=STY[k]?k:'ag';document.getElementById('agstyle').disabled=sty==='jp';document.documentElement.classList.toggle('jp',sty==='jp');
-  try{localStorage.setItem(LSK+'-stil',sty)}catch(e){}if(S&&S.sty!==sty){S.sty=sty;save()}
+  try{localStorage.setItem(LSK+'-stil',sty)}catch(e){}if(S&&RO===null&&S.sty!==sty){S.sty=sty;save()}
   const g=$('#sty-g');if(g)g.innerHTML=Object.entries(STY).map(([key,v])=>`<button type="button" class="dtile ${key===sty?'on':''}" data-sty="${esc(key)}" aria-pressed="${esc(key===sty)}">${v[0]}<small>${v[1]}</small></button>`).join('');}
 applyStyle(new URLSearchParams(location.search).get('stil')==='jahresplaner'?'jp':sty);
 document.addEventListener('click',e=>{const t=e.target.closest('[data-sty]');if(t){applyStyle(t.dataset.sty);render()}});
@@ -1472,6 +1476,7 @@ const tNeu=t=>{for(const x of t.an)t.r[x]='offen';t.r[t.von]='ja';t.vs={}};
 // RPCs auf einen Termin erst, wenn seine Zeile wirklich in der DB steht. Offline: nachholen, sobald wieder gespeichert ist.
 let sStat='saved';const waiting=[];
 async function afterSaved(id,fn){
+  if(RO!==null)return;
   await flush();
   if(sStat==='offline'){waiting.push([id,fn]);return}
   const {data,error}=await client.from('termine').select('id').eq('id',id);
@@ -1484,7 +1489,7 @@ function tNorm(t){
   t.an||=[];t.r||={};t.vs||={};t.r[t.von]??='ja';for(const a of t.an)t.r[a]??='offen';
 }
 const ST={saved:'Gespeichert',saving:'Speichert …',offline:'Offline, wird nachgeholt'};
-function showStatus(s){const el=$('#sst');if(!el)return;el.textContent=s==='error'?`Nicht gespeichert: ${lastError()?.message||'unbekannter Fehler'}`:ST[s]||'';el.classList.toggle('neg',s==='error')}
+function showStatus(s){const el=$('#sst');if(!el)return;if(RO!==null){el.textContent='Nur lesen';el.classList.remove('neg');return}el.textContent=s==='error'?`Nicht gespeichert: ${lastError()?.message||'unbekannter Fehler'}`:ST[s]||'';el.classList.toggle('neg',s==='error')}
 addEventListener('online',()=>{if(ready)flush()});
 addEventListener('beforeunload',()=>{if(ready)flush()});
 document.addEventListener('visibilitychange',()=>{if(!ready)return;if(document.visibilityState==='hidden')return flush();const d=TODAY;clock();if(d!==TODAY)render()});
@@ -1523,8 +1528,12 @@ export async function start({client:c,session}){
   if(!row?.id)throw Object.assign(new Error('Für dieses Konto gibt es kein aktives Mitglied.'),{code:'inaktiv'});
   const loaded=await load(c,{team_id:row.team_id,me:row.id});
   const up=await c.from('members_public').select('id,name'); // Namen der Führungskraft-Kette für Termine
-  if(row.id!==me){setup=null;clearPw()} // anderer Nutzer: nichts vom vorigen übernehmen
-  S=loaded;clean(S);me=row.id;tid=row.team_id;UPL=(up.data||[]).filter(u=>okId(u.id)).map(u=>({id:u.id,name:str(u.name)}));
+  const viewer=loaded.p.find(p=>p.id===row.id)?.role==='viewer';
+  loaded.p=loaded.p.filter(p=>p.role!=='viewer'); // steht nicht in der Struktur
+  const ich=viewer?loaded.p.find(p=>isRoot(p)&&p.aktiv)?.id:row.id;
+  if(viewer&&!ich)throw new Error('Das Team hat keine aktive Gruppenleitung.');
+  if(ich!==me||viewer!==(RO!==null)){setup=null;clearPw()} // anderer Nutzer: nichts vom vorigen übernehmen
+  RO=null;S=loaded;clean(S);me=ich;tid=row.team_id;UPL=(up.data||[]).filter(u=>okId(u.id)).map(u=>({id:u.id,name:str(u.name)}));
   const mrow=P(me);if(!mrow)throw new Error('Eigene Mitgliederzeile fehlt.');
   // Standardwerte vor dem Schnappschuss: werden erst geschrieben, wenn jemand sie ändert
   S.pos||=POS0.map(x=>({...x}));S.rc||=[{...RC0}];S.t.forEach(tNorm);FUN();wgList();
@@ -1532,10 +1541,11 @@ export async function start({client:c,session}){
   S.k=[];S.ads={};S.bw=BW0();S.az=AZ0();
   applyDesign(S.dsg||dsg);applyStyle(S.sty||sty);
   clock();wk=NOW-1;ww=NOW;tw=NOW;cm=monthKey(NOW);wm=MON[1][0];sel=wp=mmFor=psel=tsel=tvo=gsp=null;
-  init({client:c,team_id:row.team_id,me:row.id,role:isRoot(mrow)?'leader':'partner',getS:()=>S}); // leader nur Wurzel-Leitung
+  init({client:c,team_id:row.team_id,me,role:isRoot(mrow)&&!viewer?'leader':'partner',getS:()=>S}); // leader nur Wurzel-Leitung
+  if(viewer)RO=JSON.stringify(S);
   ready=true;
   // Wurzel-Leader allein im Team: Einrichtung. Bleibt offen, auch wenn in Schritt 3 Partner dazukommen.
-  if(isRoot(mrow)&&S.p.length===1&&!setup){setup={step:1};cur='einrichtung';try{history.replaceState(null,'','#einrichtung')}catch(e){}
+  if(!viewer&&isRoot(mrow)&&S.p.length===1&&!setup){setup={step:1};cur='einrichtung';try{history.replaceState(null,'','#einrichtung')}catch(e){}
     try{const t=await c.from('teams').select('name').eq('id',tid);tname=str(t.data?.[0]?.name)}catch(e){tname=''}}
   if(!stOn){stOn=true;onStatus(showStatus)}showStatus('saved');
   render();

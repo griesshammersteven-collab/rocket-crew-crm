@@ -7,7 +7,7 @@
 
 Verantwortlich für die Daten in diesem CRM ist Dieter Pfleghardt, Achtelstr. 8, 91245 Simmelsdorf. Kontakt für Datenschutzfragen: Dieter.Pfleghardt@dvag.de.
 
-Betrieben und technisch betreut wird die App von Steven Grießhammer, Stockheim 2, 95473 Creußen. Er verarbeitet die Daten nur nach Weisung (Auftragsverarbeitung).
+Betrieben und technisch betreut wird die App von Steven Grießhammer, Stockheim 2, 95473 Creußen. Er verarbeitet die Daten nur nach Weisung (Auftragsverarbeitung). Für die Betreuung kann ein Lesezugang freigeschaltet werden, nur mit Zustimmung von Dieter Pfleghardt. Er zeigt das ganze Team samt Leads und Namenslisten, ohne etwas ändern zu können. Termine, Aufgaben und der Rechner bleiben ausgenommen.
 
 ## Was wird gespeichert?
 

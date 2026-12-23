@@ -631,3 +631,5 @@ nav a{font-size:11px}
 .srow .btn{grid-column:4/-1;justify-self:start}
 }
 @media(max-width:560px){.srow{grid-template-columns:1.5em repeat(2,minmax(0,1fr))}.srow>.mini:nth-of-type(3){grid-column:2}.srow .btn{grid-column:2/-1}}
+/* Lesezugang: Hinweis über jeder Ansicht */
+.rob{margin:0 0 16px;padding:10px 14px;border:1px solid var(--line);border-left:3px solid var(--acc);border-radius:12px;font-size:14px;line-height:1.45;color:var(--mut)}.rob b{color:var(--ink,inherit)}
